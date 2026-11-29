@@ -77,6 +77,7 @@ interface QueueOrder {
   buyer_email: string;
   affiliate_code: string;
   payment_method: string;
+  grace_period_ends_at: string | null;
 }
 
 type AgeBucket = 'fresh' | 'aging' | 'overdue';
@@ -167,7 +168,7 @@ export default function AdminFulfillmentQueuePage() {
     try {
       const { data, error } = await supabase
         .from('orders')
-        .select('id, short_id, customer_id, network, bundle_size, recipient_phone, quantity, total_amount, status, created_at, delivery_mode, buyer_type, buyer_phone, buyer_email, affiliate_code, payment_method, customers(full_name)')
+        .select('id, short_id, customer_id, network, bundle_size, recipient_phone, quantity, total_amount, status, created_at, delivery_mode, buyer_type, buyer_phone, buyer_email, affiliate_code, payment_method, grace_period_ends_at, customers(full_name)')
         .in('status', QUEUE_STATUSES)
         .order('created_at', { ascending: true }); // oldest first for queue priority
       if (error) throw error;
@@ -189,6 +190,7 @@ export default function AdminFulfillmentQueuePage() {
         buyer_email: o.buyer_email || '',
         affiliate_code: o.affiliate_code || '',
         payment_method: o.payment_method || 'wallet',
+        grace_period_ends_at: o.grace_period_ends_at || null,
       })));
     } catch {
       toast({ title: 'Unable to load queue', variant: 'destructive' });
@@ -367,7 +369,7 @@ export default function AdminFulfillmentQueuePage() {
         <DropdownMenuItem onClick={() => setInspectOrderId(o.id)}>
           <Eye className="w-4 h-4 mr-2" /> Inspect
         </DropdownMenuItem>
-        {o.delivery_mode === 'manual' && (
+        {o.delivery_mode === 'manual' && o.status !== 'pending_confirmation' && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => sendToApi(o.id)}>
@@ -465,7 +467,7 @@ export default function AdminFulfillmentQueuePage() {
         {/* Queue content */}
         <motion.div initial="hidden" animate="visible" variants={fadeUp} transition={{ duration: 0.4, delay: 0.1 }}>
           {(() => {
-            const manualOnPage = paginated.filter(o => o.delivery_mode === 'manual');
+            const manualOnPage = paginated.filter(o => o.delivery_mode === 'manual' && o.status !== 'pending_confirmation');
             const allManualSelected = manualOnPage.length > 0 && manualOnPage.every(o => selected.has(o.id));
             const someManualSelected = manualOnPage.some(o => selected.has(o.id)) && !allManualSelected;
             const toggleAllOnPage = () => {
@@ -521,7 +523,13 @@ export default function AdminFulfillmentQueuePage() {
                     { label: 'Bundle', value: `${o.network} · ${o.bundle_size}` },
                     { label: 'Amount', value: <span className="font-semibold">{formatGHS(o.total_amount)}</span> },
                     { label: 'Status', value: <StatusBadge status={o.status} /> },
-                    { label: 'Mode', value: <FulfillmentModeBadge mode={o.delivery_mode} /> },
+                    { label: 'Mode', value: {o.status === 'pending_confirmation' ? (
+                            <Badge variant="outline" className="text-[9px] gap-1 px-1.5 py-0.5 font-semibold text-blue-600 bg-blue-50 border-blue-200 dark:text-blue-400 dark:bg-blue-950/40 dark:border-blue-800">
+                              <Clock className="w-2.5 h-2.5 animate-spin" style={{ animationDuration: '3s' }} /> In Grace Period
+                            </Badge>
+                          ) : (
+                            <FulfillmentModeBadge mode={o.delivery_mode} />
+                          )} },
                   ]}
                   action={
                     <div className="flex items-center gap-2">
@@ -569,7 +577,7 @@ export default function AdminFulfillmentQueuePage() {
                       return (
                         <tr key={o.id} className={`border-b border-border/50 hover:bg-muted/40 transition-colors ${rowHighlight}`}>
                           <td className="p-3">
-                            {o.delivery_mode === 'manual' ? (
+                            {o.delivery_mode === 'manual' && o.status !== 'pending_confirmation' ? (
                               <Checkbox
                                 checked={selected.has(o.id)}
                                 onCheckedChange={() => toggleSelect(o.id)}
@@ -603,7 +611,13 @@ export default function AdminFulfillmentQueuePage() {
                           <td className="p-3 font-semibold text-foreground whitespace-nowrap">{formatGHS(o.total_amount)}</td>
                           <td className="p-3 text-xs text-muted-foreground capitalize">{o.payment_method}</td>
                           <td className="p-3">
+                            {o.status === 'pending_confirmation' ? (
+                            <Badge variant="outline" className="text-[9px] gap-1 px-1.5 py-0.5 font-semibold text-blue-600 bg-blue-50 border-blue-200 dark:text-blue-400 dark:bg-blue-950/40 dark:border-blue-800">
+                              <Clock className="w-2.5 h-2.5 animate-spin" style={{ animationDuration: '3s' }} /> In Grace Period
+                            </Badge>
+                          ) : (
                             <FulfillmentModeBadge mode={o.delivery_mode} />
+                          )}
                           </td>
                           <td className="p-3"><StatusBadge status={o.status} /></td>
                           <td className="p-3">
