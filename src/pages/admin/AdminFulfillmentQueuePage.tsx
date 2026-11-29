@@ -529,7 +529,7 @@ export default function AdminFulfillmentQueuePage() {
                             </Badge>
                           ) : (
                             <FulfillmentModeBadge mode={o.delivery_mode} />
-                          )} },
+                          ) },
                   ]}
                   action={
                     <div className="flex items-center gap-2">
