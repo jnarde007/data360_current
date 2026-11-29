@@ -523,7 +523,7 @@ export default function AdminFulfillmentQueuePage() {
                     { label: 'Bundle', value: `${o.network} · ${o.bundle_size}` },
                     { label: 'Amount', value: <span className="font-semibold">{formatGHS(o.total_amount)}</span> },
                     { label: 'Status', value: <StatusBadge status={o.status} /> },
-                    { label: 'Mode', value: {o.status === 'pending_confirmation' ? (
+                    { label: 'Mode', value: o.status === 'pending_confirmation' ? (
                             <Badge variant="outline" className="text-[9px] gap-1 px-1.5 py-0.5 font-semibold text-blue-600 bg-blue-50 border-blue-200 dark:text-blue-400 dark:bg-blue-950/40 dark:border-blue-800">
                               <Clock className="w-2.5 h-2.5 animate-spin" style={{ animationDuration: '3s' }} /> In Grace Period
                             </Badge>
