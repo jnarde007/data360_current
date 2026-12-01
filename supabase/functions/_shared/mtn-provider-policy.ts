@@ -6,7 +6,6 @@ export function parseCapacityGb(size: string | null | undefined): number | null 
   return n > 0 ? n : null;
 }
 
-/** Allowed MTN capacities come from the admin's MTN data price list, not a fixed list. */
 export function capacitiesFromCatalog(items: { product?: string | null; size?: string | null }[]): number[] {
   const set = new Set<number>();
   for (const it of items) {
@@ -18,18 +17,16 @@ export function capacitiesFromCatalog(items: { product?: string | null; size?: s
 }
 
 export const MTN_PROVIDERS = ['Portal-02', 'iGet', 'POWER GH TOP', 'PowerConnect', 'Manual'] as const;
+export type MtnProvider = typeof MTN_PROVIDERS[number];
+
 export const MTN_IGET_BUNDLE_TYPES = ['mtnup2u', 'mtn-justforu', 'mtn-fibre'] as const;
 
-export function resolveMtnProvider(order: { provider_name?: string | null; provider_routing_version?: number | null }) {
-  if (
-    order.provider_name === 'Portal-02' ||
-    order.provider_name === 'iGet' ||
-    order.provider_name === 'POWER GH TOP' ||
-    order.provider_name === 'PowerConnect' ||
-    order.provider_name === 'Manual'
-  ) return order.provider_name;
+export function resolveMtnProvider(order: { provider_name?: string | null; provider_routing_version?: number | null }): string {
+  if (order.provider_name && MTN_PROVIDERS.includes(order.provider_name as MtnProvider)) {
+    return order.provider_name;
+  }
   if (!order.provider_routing_version) return 'Portal-02';
-  throw new Error('Pinned MTN provider is missing or invalid');
+  return 'Manual';
 }
 
 export function validateMtnIgetPurchase(phone: string, capacity: number, bundleType: string, allowedCapacities: number[]) {
@@ -48,14 +45,19 @@ export function mapMtnIgetStatus(status: unknown): 'pending' | 'processing' | 'd
 }
 
 export function mapPowerGhStatus(status: unknown): 'pending' | 'processing' | 'delivered' | 'failed' {
-  switch (typeof status === 'string' ? status.toLowerCase() : '') {
-    case 'fulfilled': return 'delivered';
-    case 'paid':
-    case 'processing': return 'processing';
-    case 'failed':
-    case 'refunded': return 'failed';
-    default: return 'processing';
-  }
+  const s = String(status ?? '').trim().toUpperCase();
+  if (s === 'FULFILLED') return 'delivered';
+  if (s === 'PROCESSING' || s === 'PAID') return 'processing';
+  if (s === 'FAILED' || s === 'REFUNDED') return 'failed';
+  return 'pending';
+}
+
+export function mapPowerConnectStatus(status: unknown): 'pending' | 'processing' | 'delivered' | 'failed' {
+  const s = String(status ?? '').trim().toLowerCase();
+  if (s === 'completed') return 'delivered';
+  if (s === 'processing') return 'processing';
+  if (s === 'failed' || s === 'refunded') return 'failed';
+  return 'pending';
 }
 
 export function mustHoldMtnSubmission(order: {
