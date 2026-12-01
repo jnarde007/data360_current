@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+﻿import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AdminLayout } from '@/components/AdminLayout';
 import { StatusBadge } from '@/components/StatusBadge';
+import { SendToApiDialog, type TargetOrder } from '@/components/admin/SendToApiDialog';
 import { OrderInspector } from '@/components/admin/OrderInspector';
 import { formatGHS } from '@/lib/mock-data';
 import { Input } from '@/components/ui/input';
@@ -119,6 +120,9 @@ export default function AdminOrdersPage() {
   const [fulfillmentFilter, setFulfillmentFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [inspectOrderId, setInspectOrderId] = useState<string | null>(null);
+  const [sendModalOpen, setSendModalOpen] = useState(false);
+  const [targetOrderForSend, setTargetOrderForSend] = useState<TargetOrder | null>(null);
+  const [sendingToApi, setSendingToApi] = useState(false);
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const deepLinkedRef = useRef(false);
@@ -220,30 +224,36 @@ export default function AdminOrdersPage() {
     }
   };
 
-  const sendToApi = async (id: string) => {
-    const order = orders.find(o => o.id === id);
-    toast({ title: 'Sending to API…', description: `Submitting ${order?.short_id || 'order'} to provider` });
+  const handleSendToApiConfirm = async (provider: string, bundleType?: string) => {
+    if (!targetOrderForSend) return;
+    const id = targetOrderForSend.id;
+    setSendingToApi(true);
     try {
-      if (order && order.status !== 'pending' && order.status !== 'pending_confirmation') {
+      if (targetOrderForSend.delivery_mode !== 'api') {
         await supabase.from('orders').update({ status: 'pending' }).eq('id', id);
       }
-      const { data, error } = await supabase.functions.invoke('deliver-order', { body: { order_id: id, admin_send: true } });
+      const { data, error } = await supabase.functions.invoke('deliver-order', {
+        body: {
+          order_id: id,
+          admin_send: true,
+          provider_override: provider,
+          bundle_type: bundleType,
+        },
+      });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
-      if (data?.mode === 'manual') {
-        toast({
-          title: 'API not enabled',
-          description: `${order?.network} API is currently disabled — order stayed manual.`,
-          variant: 'destructive',
-        });
-      } else if (data?.success === false) {
+      if (data?.success === false) {
         toast({ title: 'Provider rejected', description: data?.error || 'API error', variant: 'destructive' });
       } else {
-        toast({ title: 'Sent to API', description: `Provider: ${data?.provider || 'OK'}`, variant: 'success' });
+        toast({ title: 'Sent to API', description: `Successfully submitted to ${provider}`, variant: 'success' });
+        setSendModalOpen(false);
+        setTargetOrderForSend(null);
       }
       loadOrders();
     } catch (err: any) {
       toast({ title: 'Send to API failed', description: err?.message, variant: 'destructive' });
+    } finally {
+      setSendingToApi(false);
     }
   };
 
@@ -289,7 +299,7 @@ export default function AdminOrdersPage() {
         <DropdownMenuContent align="end">
           {o.delivery_mode === 'manual' && o.status !== 'failed' && (
             <>
-              <DropdownMenuItem onClick={() => sendToApi(o.id)}>
+              <DropdownMenuItem onClick={() => { setTargetOrderForSend(o); setSendModalOpen(true); }}>
                 <Zap className="w-4 h-4 mr-2 text-primary" /> Send to API now
               </DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -297,7 +307,7 @@ export default function AdminOrdersPage() {
           )}
           {o.status === 'failed' && (
             <>
-              <DropdownMenuItem onClick={() => sendToApi(o.id)}>
+              <DropdownMenuItem onClick={() => { setTargetOrderForSend(o); setSendModalOpen(true); }}>
                 <RotateCw className="w-4 h-4 mr-2 text-primary" /> Retry send to API
               </DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -532,6 +542,7 @@ export default function AdminOrdersPage() {
         open={!!inspectOrderId}
         onOpenChange={open => { if (!open) setInspectOrderId(null); }}
       />
+      <SendToApiDialog open={sendModalOpen} onOpenChange={setSendModalOpen} orders={targetOrderForSend ? [targetOrderForSend] : []} onConfirm={handleSendToApiConfirm} loading={sendingToApi} />
     </AdminLayout>
   );
 }

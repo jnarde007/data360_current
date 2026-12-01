@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+﻿import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AdminLayout } from '@/components/AdminLayout';
 import { StatusBadge } from '@/components/StatusBadge';
+import { SendToApiDialog, type TargetOrder } from '@/components/admin/SendToApiDialog';
 import { OrderInspector } from '@/components/admin/OrderInspector';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
@@ -158,6 +159,9 @@ export default function AdminFulfillmentQueuePage() {
   const [fulfillmentFilter, setFulfillmentFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [inspectOrderId, setInspectOrderId] = useState<string | null>(null);
+  const [sendModalOpen, setSendModalOpen] = useState(false);
+  const [targetOrdersForSend, setTargetOrdersForSend] = useState<TargetOrder[]>([]);
+  const [sendingToApi, setSendingToApi] = useState(false);
   const [sendTargetOrder, setSendTargetOrder] = useState<QueueOrder | null>(null);
   const [chosenProvider, setChosenProvider] = useState<'PowerGH' | 'iGet' | 'PowerConnect' | 'Portal-02'>('PowerGH');
   const [sendingChoice, setSendingChoice] = useState(false);
@@ -382,7 +386,7 @@ export default function AdminFulfillmentQueuePage() {
         {o.delivery_mode === 'manual' && o.status !== 'pending_confirmation' && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => sendToApi(o.id)}>
+            <DropdownMenuItem onClick={() => { setTargetOrdersForSend([o]); setSendModalOpen(true); }}>
               <Zap className="w-4 h-4 mr-2 text-primary" /> Send to API now
             </DropdownMenuItem>
           </>
@@ -719,6 +723,7 @@ export default function AdminFulfillmentQueuePage() {
         open={!!inspectOrderId}
         onOpenChange={open => { if (!open) setInspectOrderId(null); }}
       />
+      <SendToApiDialog open={sendModalOpen} onOpenChange={setSendModalOpen} orders={targetOrdersForSend} onConfirm={handleSendToApiConfirm} loading={sendingToApi} />
 
       <ConfirmDialog
         open={confirmBulkOpen}
