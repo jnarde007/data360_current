@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+﻿import { useState, useEffect, useRef, useCallback } from 'react';
 import { Clock, X, Loader2, AlertTriangle, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -17,11 +17,8 @@ interface OrderCountdownProps {
   shortId: string;
   onCancelled?: () => void;
   onExpired?: () => void;
-  /** If true, show inline helper text explaining the waiting period */
   showHelper?: boolean;
-  /** If true, show a "Proceed Now" action with confirmation */
   allowProceedNow?: boolean;
-  /** Called after user confirms proceed-now and it succeeds */
   onProceeded?: () => void;
 }
 
@@ -55,6 +52,7 @@ export function OrderCountdown({
 }: OrderCountdownProps) {
   const { ready: timeReady } = useServerTimeSync();
   const hasExpiredRef = useRef(false);
+  const isDispatchingRef = useRef(false);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [proceeding, setProceeding] = useState(false);
@@ -62,7 +60,6 @@ export function OrderCountdown({
   const [isCrossNetwork, setIsCrossNetwork] = useState(false);
   const { toast } = useToast();
 
-  // Cross-network orders must serve the full grace period — no "Proceed Now" skip.
   useEffect(() => {
     if (!allowProceedNow) return;
     let active = true;
@@ -78,6 +75,20 @@ export function OrderCountdown({
     return () => { active = false; };
   }, [orderId, allowProceedNow]);
 
+  const dispatchExpiredOrder = useCallback(async () => {
+    if (isDispatchingRef.current) return;
+    isDispatchingRef.current = true;
+    try {
+      await supabase.functions.invoke('deliver-order', {
+        body: { order_id: orderId },
+      });
+    } catch (err) {
+      console.error('Auto-dispatch error:', err);
+    } finally {
+      onExpired?.();
+      onProceeded?.();
+    }
+  }, [orderId, onExpired, onProceeded]);
 
   useEffect(() => {
     hasExpiredRef.current = false;
@@ -94,14 +105,14 @@ export function OrderCountdown({
       setRemaining(next);
       if (next <= 0 && !hasExpiredRef.current) {
         hasExpiredRef.current = true;
-        onExpired?.();
+        dispatchExpiredOrder();
       }
     };
 
     tick();
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
-  }, [gracePeriodEndsAt, onExpired, orderId, timeReady]);
+  }, [gracePeriodEndsAt, dispatchExpiredOrder, timeReady]);
 
   const handleCancel = useCallback(async () => {
     setCancelling(true);
@@ -127,7 +138,6 @@ export function OrderCountdown({
     setProceeding(true);
     setShowProceedConfirm(false);
     try {
-      // 1. Clear grace period so cron won't race
       const { data, error } = await supabase.rpc('proceed_order_now' as any, {
         p_customer_id: customerId,
         p_order_id: orderId,
@@ -138,15 +148,12 @@ export function OrderCountdown({
 
       toast({
         title: 'Submitting order...',
-        description: `${shortId} is being processed now.`,
-        variant: 'success',
+        description: `${shortId} is being dispatched now.`,
       });
 
-      // 2. Immediately trigger delivery (fire-and-forget — cron is fallback)
-      supabase.functions.invoke('deliver-order', {
+      // Await deliver-order before notifying parent so status is updated
+      await supabase.functions.invoke('deliver-order', {
         body: { order_id: orderId },
-      }).catch(() => {
-        // Non-critical — cron will pick it up
       });
 
       onProceeded?.();
@@ -171,11 +178,11 @@ export function OrderCountdown({
   const timeStr = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
   const progressPercent = Math.min(100, ((GRACE_PERIOD_TOTAL_SECONDS - remaining) / GRACE_PERIOD_TOTAL_SECONDS) * 100);
 
-  if (remaining <= 0) {
+  if (remaining <= 0 || proceeding) {
     return (
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Clock className="w-3.5 h-3.5" />
-        <span>Grace period expired — order is being submitted</span>
+      <div className="flex items-center gap-2 text-xs text-primary font-medium">
+        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+        <span>Submitting order to provider...</span>
       </div>
     );
   }
@@ -183,14 +190,12 @@ export function OrderCountdown({
   return (
     <>
       <div className="space-y-3">
-        {/* Helper text */}
         {showHelper && (
           <p className="text-xs text-muted-foreground leading-relaxed">
             This waiting period gives you time to review your order and cancel if you made a mistake.
           </p>
         )}
 
-        {/* Timer bar */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5">
@@ -202,7 +207,6 @@ export function OrderCountdown({
           <Progress value={progressPercent} className="h-1.5 bg-muted/50" />
         </div>
 
-        {/* Action buttons */}
         <div className="flex items-center gap-2 flex-wrap">
           <Button
             size="sm"
@@ -234,10 +238,8 @@ export function OrderCountdown({
             This is a cross-network order, so the full 3-minute waiting period applies and cannot be skipped.
           </p>
         )}
-
       </div>
 
-      {/* Proceed Now confirmation dialog */}
       <AlertDialog open={showProceedConfirm} onOpenChange={setShowProceedConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -246,7 +248,7 @@ export function OrderCountdown({
               Proceed immediately?
             </AlertDialogTitle>
             <AlertDialogDescription className="text-sm leading-relaxed">
-              If you proceed now, your order will begin processing immediately and <strong className="text-foreground">may no longer be cancellable</strong>. Only do this if you are certain the order details are correct.
+              If you proceed now, your order will begin processing immediately and <strong className="text-foreground">may no longer be cancellable</strong>.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
