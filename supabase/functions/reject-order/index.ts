@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.98.0";
+﻿import { createClient } from "https://esm.sh/@supabase/supabase-js@2.98.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
     }
 
     // Only allow rejection from recoverable states
-    const rejectableStatuses = ["failed", "pending", "processing", "pending_confirmation", "awaiting_manual_fulfillment"];
+    const rejectableStatuses = ["failed", "pending", "processing", "pending_confirmation", "awaiting_manual_fulfillment", "submitting"];
     if (!rejectableStatuses.includes(order.status)) {
       return new Response(
         JSON.stringify({ error: `Cannot reject order with status '${order.status}'` }),
@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Already rejected — idempotent
+    // Already rejected â€” idempotent
     if (order.status === "rejected") {
       return new Response(
         JSON.stringify({ success: true, message: "Order already rejected" }),
@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
     }
 
     const isGuest = order.buyer_type === "guest";
-    // Detect store-linked orders early — store buyers don't have a wallet, so
+    // Detect store-linked orders early â€” store buyers don't have a wallet, so
     // their refunds must go back via Paystack.
     const { data: storeLink } = await supabase
       .from("store_orders")
@@ -65,8 +65,8 @@ Deno.serve(async (req) => {
     const isStoreOrder = !!storeLink;
 
     // Routing rule (per business policy):
-    //  • Guests & store buyers → Paystack refund (no wallet exists for them).
-    //  • Registered customers → wallet refund ALWAYS, even if they paid via
+    //  â€¢ Guests & store buyers â†’ Paystack refund (no wallet exists for them).
+    //  â€¢ Registered customers â†’ wallet refund ALWAYS, even if they paid via
     //    paystack_direct. Refunding to Paystack would force them to pay the 2%
     //    top-up fee again to reload, so we credit the wallet and clearly label
     //    the source so admins can distinguish wallet-paid vs Paystack-paid
@@ -77,7 +77,7 @@ Deno.serve(async (req) => {
     const dataValue = Number(order.total_amount);
 
 
-    // ── Idempotency: check if a refund record already exists ──
+    // â”€â”€ Idempotency: check if a refund record already exists â”€â”€
     const { data: existingRefund } = await supabase
       .from("refunds")
       .select("id, status")
@@ -94,7 +94,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Also check legacy wallet_transactions refund (for backward compat) — only
+    // Also check legacy wallet_transactions refund (for backward compat) â€” only
     // relevant when the refund actually goes to the wallet.
     if (!refundViaPaystack) {
       const { data: legacyRefund } = await supabase
@@ -113,11 +113,11 @@ Deno.serve(async (req) => {
       }
     }
 
-    // ── Determine refund amount ──
+    // â”€â”€ Determine refund amount â”€â”€
     const fullOverride = is_full_override === true;
     const refundAmount = dataValue; // Always refund data value; for guests, Paystack fees are excluded by default
 
-    // ── Create refund record (before processing) ──
+    // â”€â”€ Create refund record (before processing) â”€â”€
     let paystackTxId = "";
     let paystackRef = "";
 
@@ -169,12 +169,12 @@ Deno.serve(async (req) => {
       throw refundInsertErr;
     }
 
-    // ── Route refund by payment rail (not buyer_type) ──
+    // â”€â”€ Route refund by payment rail (not buyer_type) â”€â”€
     if (refundViaPaystack) {
-      // Paystack refund — used for guests AND registered users who paid via paystack_direct
+      // Paystack refund â€” used for guests AND registered users who paid via paystack_direct
       await processPaystackRefund(supabase, refundRecord!.id, paystackTxId, paystackRef, refundAmount, fullOverride, order_id, order.short_id);
 
-      // Send refund SMS — but never to store buyers
+      // Send refund SMS â€” but never to store buyers
       const notifyPhone = order.buyer_phone || null;
       if (notifyPhone && !isStoreOrder) {
         const rawRecipGuest = order.recipient_phone || "";
@@ -191,7 +191,7 @@ Deno.serve(async (req) => {
         }).catch((e: any) => console.error("Paystack refund SMS error:", e));
       }
     } else {
-      // Wallet refund — registered users (whether they paid from wallet OR via
+      // Wallet refund â€” registered users (whether they paid from wallet OR via
       // paystack_direct). When paid via Paystack, we tag the ledger entry so
       // admins can clearly trace where the funds originated.
       await processWalletRefund(supabase, refundRecord!.id, order, refundRef, refundAmount, order_id, paidViaPaystackDirect);
@@ -240,7 +240,7 @@ Deno.serve(async (req) => {
   }
 });
 
-// ── Paystack refund processing ──
+// â”€â”€ Paystack refund processing â”€â”€
 async function processPaystackRefund(
   supabase: any,
   refundId: string,
@@ -264,7 +264,7 @@ async function processPaystackRefund(
       status: "refund_failed",
       error_message: "Paystack secret key not configured",
     }).eq("id", refundId);
-    throw new Error("Paystack secret key not configured — cannot process guest refund");
+    throw new Error("Paystack secret key not configured â€” cannot process guest refund");
   }
 
   // We need either a transaction ID or reference to identify the Paystack transaction
@@ -330,7 +330,7 @@ async function processPaystackRefund(
 
       // Still reject the order but note refund failed
       await supabase.from("orders").update({ status: "rejected" }).eq("id", orderId);
-      return; // Don't throw — order is rejected, refund just failed
+      return; // Don't throw â€” order is rejected, refund just failed
     }
 
     // Success
@@ -358,7 +358,7 @@ async function processPaystackRefund(
   }
 }
 
-// ── Wallet refund processing (existing logic) ──
+// â”€â”€ Wallet refund processing (existing logic) â”€â”€
 async function processWalletRefund(
   supabase: any,
   refundId: string,
@@ -426,7 +426,8 @@ async function processWalletRefund(
     await supabase.from("refunds").update({
       status: "refunded",
       total_refunded: 0,
-      error_message: "No customer_id — no wallet to refund",
+      error_message: "No customer_id â€” no wallet to refund",
     }).eq("id", refundId);
   }
 }
+

@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const claimableStatuses = ["pending_confirmation", "pending"];
+    const claimableStatuses = reqBody?.admin_send === true ? ["pending_confirmation", "pending", "submitting"] : ["pending_confirmation", "pending"];
     const { data: claimed, error: claimError } = await supabase
       .from("orders")
       .update({ status: "submitting" })
@@ -435,3 +435,4 @@ Deno.serve(async (req) => {
     });
   }
 });
+
