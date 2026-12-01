@@ -53,6 +53,7 @@ export default function AdminApiPage() {
   const [savingMtn, setSavingMtn] = useState(false);
   const [pendingMtnChange, setPendingMtnChange] = useState<PendingMtnChange>(null);
   const [powerghTier, setPowerghTier] = useState('mtn1');
+  const [powerconnectProduct, setPowerconnectProduct] = useState('mtn2');
   const [showIgetKey, setShowIgetKey] = useState(false);
 
   // SMS settings
