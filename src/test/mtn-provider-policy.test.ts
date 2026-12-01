@@ -8,6 +8,9 @@ describe('MTN provider safeguards', () => {
   it('uses the saved iGet provider, not a later selection', () => {
     expect(resolveMtnProvider({ provider_name: 'iGet', provider_routing_version: 1 })).toBe('iGet');
   });
+  it('uses the saved PowerGH provider, not a later selection', () => {
+    expect(resolveMtnProvider({ provider_name: 'PowerGH', provider_routing_version: 1 })).toBe('PowerGH');
+  });
   it('keeps unassigned legacy MTN orders on Portal02', () => {
     expect(resolveMtnProvider({ provider_name: '', provider_routing_version: 0 })).toBe('Portal-02');
   });

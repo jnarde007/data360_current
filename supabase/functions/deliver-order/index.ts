@@ -183,9 +183,9 @@ Deno.serve(async (req) => {
         ? await supabase.from('admin_users').select('id').eq('auth_user_id', uid).eq('status', 'active').maybeSingle()
         : { data: null };
       const { data: mtnSettings } = await supabase.from('mtn_provider_settings').select('*').eq('singleton', true).maybeSingle();
-      const active = mtnSettings?.portal02_api_enabled ? 'Portal-02' : mtnSettings?.iget_api_enabled ? 'iGet' : null;
+      const active = mtnSettings?.portal02_api_enabled ? 'Portal-02' : mtnSettings?.iget_api_enabled ? 'iGet' : mtnSettings?.powergh_api_enabled ? 'PowerGH' : null;
       if (adminRow && active && !mustHoldMtnSubmission(order)) {
-        const bundleType = active === 'iGet' ? (mtnSettings?.iget_bundle_type || 'mtnup2u') : null;
+        const bundleType = active === 'iGet' ? (mtnSettings?.iget_bundle_type || 'mtnup2u') : active === 'PowerGH' ? (mtnSettings?.powergh_service_tier || 'mtn1') : null;
         const { error: repinErr } = await supabase.from('orders')
           .update({ provider_name: active, provider_bundle_type: bundleType })
           .eq('id', order_id).eq('provider_name', 'Manual');
@@ -200,7 +200,7 @@ Deno.serve(async (req) => {
     }
 
     const mtnPinnedApi = order.network === 'MTN'
-      && (order.provider_name === 'iGet' || order.provider_name === 'Portal-02')
+      && (order.provider_name === 'iGet' || order.provider_name === 'Portal-02' || order.provider_name === 'PowerGH')
       && !!order.provider_routing_version;
     const mtnPinnedManual = order.network === 'MTN' && order.provider_name === 'Manual';
     const apiDisabled = !config || mtnPinnedManual || (!mtnPinnedApi && !config.enabled);
@@ -355,6 +355,76 @@ Deno.serve(async (req) => {
         callbackUrl: igetWebhookUrl,
       };
 
+    } else if (providerName === "PowerGH") {
+      console.log(JSON.stringify({ event: "powergh_order_placed", order_id, short_id: order.short_id, network: order.network, bundle_size: order.bundle_size, recipient_phone: order.recipient_phone, timestamp: new Date().toISOString() }));
+      const powerghApiKey = Deno.env.get("POWERGH_API_KEY") || "";
+      if (!powerghApiKey) {
+        await supabase
+          .from("orders")
+          .update({ status: "failed", provider_response: { error: "POWERGH_API_KEY secret not configured" } })
+          .eq("id", order_id);
+        return new Response(JSON.stringify({ error: "Power GH API key not configured" }), {
+          status: 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const serviceTier = order.provider_bundle_type || "mtn1";
+      
+      // Resolve package_id dynamically from Power GH packages endpoint
+      let packageId: number | null = null;
+      let packagePrice: number | null = null;
+      try {
+        const pkgRes = await fetch(`https://www.powergh.top/api/v1/packages?service=${encodeURIComponent(serviceTier)}`, {
+          headers: { Authorization: `Bearer ${powerghApiKey}` },
+        });
+        if (pkgRes.ok) {
+          const pkgData = await pkgRes.json();
+          if (pkgData?.success && Array.isArray(pkgData.packages)) {
+            const cleanSize = (order.bundle_size || "").replace(/\s+/g, "").toUpperCase();
+            const gbMatch = order.bundle_size.match(/^(\d+)\s*gb$/i);
+            const gbVal = gbMatch ? parseInt(gbMatch[1], 10) : null;
+
+            const byName = pkgData.packages.find((p: any) => String(p.name || "").replace(/\s+/g, "").toUpperCase() === cleanSize);
+            if (byName?.package_id) {
+              packageId = byName.package_id;
+              packagePrice = byName.price;
+            } else if (gbVal) {
+              const byMb = pkgData.packages.find((p: any) => p.data_mb === gbVal * 1000 || p.data_mb === gbVal * 1024);
+              if (byMb?.package_id) {
+                packageId = byMb.package_id;
+                packagePrice = byMb.price;
+              }
+            }
+          }
+        }
+      } catch (err) {
+        console.error("Error querying Power GH packages:", err);
+      }
+
+      if (!packageId) {
+        await supabase
+          .from("orders")
+          .update({ status: "failed", provider_response: { error: `Could not resolve Power GH package for ${order.bundle_size} on ${serviceTier}` } })
+          .eq("id", order_id);
+        return new Response(JSON.stringify({ error: `Package not found for ${order.bundle_size} on ${serviceTier}` }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const localPhone = order.recipient_phone.replace(/\s+/g, "").replace(/^(\+?233)/, "0");
+      providerUrl = "https://www.powergh.top/api/v1/orders";
+      providerHeaders = {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${powerghApiKey}`,
+      };
+      providerBody = {
+        service: serviceTier,
+        package_id: packageId,
+        phone: localPhone,
+        reference: order.short_id,
+      };
     } else {
       // Portal-02 API — used for MTN
       const webhookUrl = (extraParams as Record<string, string>).webhook_url || `${supabaseUrl}/functions/v1/order-webhook`;
@@ -433,6 +503,18 @@ Deno.serve(async (req) => {
         const normalised = (igetOrderStatus || "").toLowerCase();
         initialStatus = normalised ? (statusMap[normalised] || "pending") : "pending";
         console.log(JSON.stringify({ event: "iget_status_mapped", order_id, provider_order_status: igetOrderStatus, mapped_to: initialStatus, timestamp: new Date().toISOString() }));
+      } else if (providerName === "PowerGH") {
+        const rawStatus = (providerData.status || "").toLowerCase();
+        if (rawStatus === "fulfilled") {
+          initialStatus = "delivered";
+        } else if (rawStatus === "paid" || rawStatus === "processing") {
+          initialStatus = "processing";
+        } else if (rawStatus === "failed" || rawStatus === "refunded") {
+          initialStatus = "failed";
+        } else {
+          initialStatus = "pending";
+        }
+        console.log(JSON.stringify({ event: "powergh_status_mapped", order_id, raw_status: providerData.status, mapped_to: initialStatus, timestamp: new Date().toISOString() }));
       } else {
         // Portal-02 (MTN): respect the provider's reported status
         const providerStatus = (providerData.status || providerData.state || "").toLowerCase();
@@ -449,6 +531,12 @@ Deno.serve(async (req) => {
       if (providerName === "iGet" && providerData.data?.order) {
         updateData.provider_order_id = providerData.data.order.id || "";
         updateData.provider_reference = providerData.data.order.orderReference || "";
+      } else if (providerName === "PowerGH") {
+        updateData.provider_order_id = providerData.order_id || "";
+        updateData.provider_reference = providerData.reference || order.short_id;
+        if (typeof providerData.price === "number") {
+          updateData.provider_purchase_cost = providerData.price;
+        }
       } else {
         updateData.provider_order_id = providerData.orderId || "";
         updateData.provider_reference = providerData.reference || "";

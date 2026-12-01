@@ -20,7 +20,10 @@ Deno.serve(async (req) => {
     const payload = await req.json();
     console.log("Webhook received:", JSON.stringify(payload));
 
-    const { event, orderId, localOrderId, reference, status, recipient, volume, timestamp, previousStatus } = payload;
+    const { event, localOrderId, recipient, volume, timestamp, previousStatus } = payload;
+    const orderId = payload.orderId || payload.order_id;
+    const reference = payload.reference;
+    const status = payload.status;
 
     // Find local order: try localOrderId (direct PK), then provider_reference, then provider_order_id
     let order: any = null;
@@ -63,6 +66,8 @@ Deno.serve(async (req) => {
       pending: "pending",
       processing: "processing",
       completed: "delivered",
+      fulfilled: "delivered",
+      paid: "processing",
       delivered: "delivered",
       success: "delivered",
       failed: "failed",

@@ -51,6 +51,7 @@ export default function AdminApiPage() {
   const [powerProduct, setPowerProduct] = useState('mtn2');
   const [savingMtn, setSavingMtn] = useState(false);
   const [pendingMtnChange, setPendingMtnChange] = useState<PendingMtnChange>(null);
+  const [powerghTier, setPowerghTier] = useState('mtn1');
   const [showIgetKey, setShowIgetKey] = useState(false);
   const [showPowerKey, setShowPowerKey] = useState(false);
 
@@ -288,6 +289,24 @@ export default function AdminApiPage() {
       setSavingMtn(false); 
       setPendingMtnChange(null); 
     }
+  };
+
+  const savePowerghTier = async () => {
+    if (!mtnMgmt || savingMtn) return;
+    setSavingMtn(true);
+    try {
+      const { data, error } = await supabase.rpc('admin_switch_mtn_provider', {
+        p_provider: currentMtnProvider,
+        p_bundle_type: mtnBundleType,
+        p_expected_provider: currentMtnProvider,
+        p_powergh_tier: powerghTier,
+      } as any);
+      if (error) throw error;
+      setMtnMgmt(data as unknown as MtnManagement);
+      toast({ title: 'Power GH service tier saved', description: 'Applies to new Power GH orders.', variant: 'success' });
+    } catch (error) {
+      toast({ title: 'Not saved', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
+    } finally { setSavingMtn(false); }
   };
 
   const saveMtnBundleType = async () => {

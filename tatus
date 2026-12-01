@@ -1,0 +1,15 @@
+[1mdiff --git a/src/pages/admin/AdminSupportPage.tsx b/src/pages/admin/AdminSupportPage.tsx[m
+[1mindex c464f5e..f6d1c58 100644[m
+[1m--- a/src/pages/admin/AdminSupportPage.tsx[m
+[1m+++ b/src/pages/admin/AdminSupportPage.tsx[m
+[36m@@ -215,9 +215,7 @@[m [mexport default function AdminSupportPage() {[m
+ [m
+       setThreads(threadList);[m
+ [m
+[31m-      if (!activeTicketId && threadList.length > 0 && window.innerWidth >= 768) {[m
+[31m-        setActiveTicketId(threadList[0].ticketId);[m
+[31m-      }[m
+[32m+[m[32m      // Auto-open disabled: behaves like WhatsApp empty state[m
+     } catch (err: any) {[m
+       console.error('Error fetching support threads:', err);[m
+     } finally {[m
