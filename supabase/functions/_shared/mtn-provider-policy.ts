@@ -1,4 +1,4 @@
-/** Parses a catalog size label like "8GB" / "50Gb" into whole GB; null if not a GB data size. */
+﻿/** Parses a catalog size label like "8GB" / "50Gb" into whole GB; null if not a GB data size. */
 export function parseCapacityGb(size: string | null | undefined): number | null {
   const m = String(size ?? '').trim().match(/^(\d+)\s*gb$/i);
   if (!m) return null;
@@ -17,11 +17,17 @@ export function capacitiesFromCatalog(items: { product?: string | null; size?: s
   return [...set].sort((a, b) => a - b);
 }
 
+export const MTN_PROVIDERS = ['Portal-02', 'iGet', 'POWER GH TOP', 'PowerConnect', 'Manual'] as const;
 export const MTN_IGET_BUNDLE_TYPES = ['mtnup2u', 'mtn-justforu', 'mtn-fibre'] as const;
 
 export function resolveMtnProvider(order: { provider_name?: string | null; provider_routing_version?: number | null }) {
-  if (order.provider_name === 'Portal-02' || order.provider_name === 'iGet' || order.provider_name === 'PowerConnect' || order.provider_name === 'PowerConnect') return order.provider_name;
-  // Pre-switch legacy MTN orders must never inherit a later administrator selection.
+  if (
+    order.provider_name === 'Portal-02' ||
+    order.provider_name === 'iGet' ||
+    order.provider_name === 'POWER GH TOP' ||
+    order.provider_name === 'PowerConnect' ||
+    order.provider_name === 'Manual'
+  ) return order.provider_name;
   if (!order.provider_routing_version) return 'Portal-02';
   throw new Error('Pinned MTN provider is missing or invalid');
 }
@@ -38,6 +44,17 @@ export function mapMtnIgetStatus(status: unknown): 'pending' | 'processing' | 'd
     case 'processing': return 'processing';
     case 'failed': return 'failed';
     default: return 'pending';
+  }
+}
+
+export function mapPowerGhStatus(status: unknown): 'pending' | 'processing' | 'delivered' | 'failed' {
+  switch (typeof status === 'string' ? status.toLowerCase() : '') {
+    case 'fulfilled': return 'delivered';
+    case 'paid':
+    case 'processing': return 'processing';
+    case 'failed':
+    case 'refunded': return 'failed';
+    default: return 'processing';
   }
 }
 
