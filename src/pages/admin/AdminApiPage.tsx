@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+﻿import { useState, useEffect } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -6,9 +6,10 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
-import { Eye, EyeOff, Loader2, Wifi, Copy, Check, CreditCard } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Wifi, Copy, Check, CreditCard, Key } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/contexts/AuthContext';
 import { Navigate } from 'react-router-dom';
@@ -33,6 +34,9 @@ interface MtnManagement {
   iget_bundle_type: string;
   powergh_service_tier: string;
   powerconnect_product: string;
+  active_mode_label?: string;
+  switched_at?: string;
+  switched_by_name?: string;
 }
 
 type PendingMtnChange = { provider: 'Portal-02' | 'iGet' | 'PowerGH' | 'PowerConnect' | 'Manual'; label: string } | null;
@@ -44,97 +48,74 @@ export default function AdminApiPage() {
   const [configs, setConfigs] = useState<NetworkApiConfig[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);
-  const [showKeys, setShowKeys] = useState<Record<string, boolean>>({});
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
 
-  // MTN multi-provider state (Portal-02, iGet, PowerConnect are mutually exclusive in the backend)
+  // MTN multi-provider state
   const [mtnMgmt, setMtnMgmt] = useState<MtnManagement | null>(null);
   const [mtnBundleType, setMtnBundleType] = useState('mtnup2u');
-  const [savingMtn, setSavingMtn] = useState(false);
-  const [pendingMtnChange, setPendingMtnChange] = useState<PendingMtnChange>(null);
   const [powerghTier, setPowerghTier] = useState('mtn1');
   const [powerconnectProduct, setPowerconnectProduct] = useState('mtn2');
-  const [showIgetKey, setShowIgetKey] = useState(false);
+  const [savingMtn, setSavingMtn] = useState(false);
+  const [pendingMtnChange, setPendingMtnChange] = useState<PendingMtnChange>(null);
 
   // SMS settings
   const [smsSettings, setSmsSettings] = useState({ sms_api_base_url: '', sms_app_id: '', sms_app_secret: '', sms_sender_id: '', sms_callback_url: '' });
   const [savingSms, setSavingSms] = useState(false);
-  const [showSmsSecret, setShowSmsSecret] = useState(false);
 
   // Paystack settings
-  const [paystackKey, setPaystackKey] = useState('');
+  const [paystackSettings, setPaystackSettings] = useState({ paystack_public_key: '', paystack_secret_key: '' });
   const [savingPaystack, setSavingPaystack] = useState(false);
-  const [showPaystackKey, setShowPaystackKey] = useState(false);
-
-  // Auto-refund settings
-  const [autoRefundSettings, setAutoRefundSettings] = useState({
-    auto_refund_enabled: true,
-    auto_refund_max_amount: '50.00',
-    auto_refund_guest_method: 'paystack',
-    auto_refund_momo_provider: 'paystack',
-  });
-  const [savingAutoRefund, setSavingAutoRefund] = useState(false);
+  const [showPaystackSecret, setShowPaystackSecret] = useState(false);
 
   useEffect(() => {
+    if (!isSuperAdmin) return;
     loadConfigs();
     loadMtnManagement();
-    loadSmsSettings();
-    loadPaystackSettings();
-    loadAutoRefundSettings();
-  }, []);
+    loadPlatformSettings();
+  }, [isSuperAdmin]);
 
-  const updateMtnOption = async (updates: { p_bundle_type?: string; p_powergh_tier?: string; p_powerconnect_product?: string }) => {
-    try {
-      const { data, error } = await supabase.rpc('admin_switch_mtn_provider', {
-        p_provider: pendingMtnChange.provider,
-        p_bundle_type: mtnBundleType,
-        p_powergh_tier: powerghTier,
-        p_powerconnect_product: powerconnectProduct,
-        p_expected_provider: currentMtnProvider,
-      } as any);
-    } catch (err: any) {
-      toast({ title: 'Update failed', description: err?.message, variant: 'destructive' });
-    }
-  };
+  if (!isSuperAdmin) {
+    return <Navigate to="/admin" replace />;
+  }
 
   const loadConfigs = async () => {
-    const { data } = await supabase.from('network_api_configs').select('*').order('network');
-    if (data) {
-      setConfigs(data.map((c: any) => ({
+    try {
+      const { data, error } = await supabase
+        .from('network_api_configs')
+        .select('*')
+        .order('network');
+      if (error) throw error;
+      setConfigs((data || []).map((c: any) => ({
         ...c,
-        api_base_url: c.api_base_url || '',
-        api_key: c.api_key || '',
-        api_secret: c.api_secret || '',
-        extra_params: (c.extra_params as Record<string, string>) || {},
+        available_for_purchase: c.available_for_purchase !== false,
+        extra_params: typeof c.extra_params === 'object' ? c.extra_params : {},
       })));
+    } catch {
+      toast({ title: 'Failed to load API configs', variant: 'destructive' });
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const loadMtnManagement = async () => {
     try {
       const { data, error } = await supabase.rpc('admin_get_mtn_provider_management');
-      if (error) {
-        setMtnMgmt(null);
-        return;
-      }
-      const raw = data as unknown as MtnManagement;
-      setMtnMgmt(raw);
-      if (raw?.iget_bundle_type) setMtnBundleType(raw.iget_bundle_type);
-      if (raw?.powergh_service_tier) setPowerghTier(raw.powergh_service_tier);
-      if (raw?.iget_bundle_type) setMtnBundleType(raw.iget_bundle_type);
-    } catch {
-      setMtnMgmt(null);
+      if (error) throw error;
+      const state = data as unknown as MtnManagement;
+      setMtnMgmt(state);
+      if (state.iget_bundle_type) setMtnBundleType(state.iget_bundle_type);
+      if (state.powergh_service_tier) setPowerghTier(state.powergh_service_tier);
+      if (state.powerconnect_product) setPowerconnectProduct(state.powerconnect_product);
+    } catch (error) {
+      toast({ title: 'Unable to load MTN provider settings', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
     }
   };
 
-  const loadSmsSettings = async () => {
-    const { data } = await supabase.from('platform_settings').select('key, value').in('key', [
-      'sms_api_base_url', 'sms_app_id', 'sms_app_secret', 'sms_sender_id', 'sms_callback_url',
-    ]);
+  const loadPlatformSettings = async () => {
+    const { data } = await supabase.from('platform_settings').select('key, value');
     if (data) {
       const map: Record<string, string> = {};
-      data.forEach((r: any) => { map[r.key] = r.value || ''; });
+      data.forEach((r: any) => { map[r.key] = r.value; });
       setSmsSettings({
         sms_api_base_url: map.sms_api_base_url || '',
         sms_app_id: map.sms_app_id || '',
@@ -142,147 +123,64 @@ export default function AdminApiPage() {
         sms_sender_id: map.sms_sender_id || '',
         sms_callback_url: map.sms_callback_url || '',
       });
-    }
-  };
-
-  const loadPaystackSettings = async () => {
-    const { data } = await supabase.from('platform_settings').select('value').eq('key', 'paystack_secret_key').maybeSingle();
-    if (data?.value) setPaystackKey(data.value);
-  };
-
-  const loadAutoRefundSettings = async () => {
-    const { data } = await supabase.from('platform_settings').select('key, value').in('key', [
-      'auto_refund_enabled', 'auto_refund_max_amount', 'auto_refund_guest_method', 'auto_refund_momo_provider',
-    ]);
-    if (data) {
-      const map: Record<string, string> = {};
-      data.forEach((r: any) => { map[r.key] = r.value || ''; });
-      setAutoRefundSettings({
-        auto_refund_enabled: map.auto_refund_enabled !== 'false',
-        auto_refund_max_amount: map.auto_refund_max_amount || '50.00',
-        auto_refund_guest_method: map.auto_refund_guest_method || 'paystack',
-        auto_refund_momo_provider: map.auto_refund_momo_provider || 'paystack',
+      setPaystackSettings({
+        paystack_public_key: map.paystack_public_key || '',
+        paystack_secret_key: map.paystack_secret_key || '',
       });
     }
   };
 
-  const savePaystackKey = async () => {
-    setSavingPaystack(true);
-    try {
-      const { error } = await supabase.from('platform_settings').upsert({
-        key: 'paystack_secret_key',
-        value: paystackKey,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'key' });
-      if (error) throw error;
-      toast({ title: 'Paystack Secret Key saved', description: 'Used for processing guest card refunds.' });
-    } catch {
-      toast({ title: 'Failed to save Paystack key', variant: 'destructive' });
-    } finally {
-      setSavingPaystack(false);
-    }
-  };
-
-  const saveAutoRefundSettings = async () => {
-    setSavingAutoRefund(true);
-    try {
-      const entries = [
-        { key: 'auto_refund_enabled', value: String(autoRefundSettings.auto_refund_enabled) },
-        { key: 'auto_refund_max_amount', value: autoRefundSettings.auto_refund_max_amount },
-        { key: 'auto_refund_guest_method', value: autoRefundSettings.auto_refund_guest_method },
-        { key: 'auto_refund_momo_provider', value: autoRefundSettings.auto_refund_momo_provider },
-      ];
-      for (const entry of entries) {
-        const { error } = await supabase.from('platform_settings').upsert({
-          key: entry.key,
-          value: entry.value,
-          updated_at: new Date().toISOString(),
-        }, { onConflict: 'key' });
-        if (error) throw error;
-      }
-      toast({ title: 'Auto-refund settings saved', description: 'Rules updated successfully.' });
-    } catch {
-      toast({ title: 'Failed to save auto-refund settings', variant: 'destructive' });
-    } finally {
-      setSavingAutoRefund(false);
-    }
-  };
-
-  const updateConfig = (id: string, field: string, value: any) => {
-    setConfigs(configs.map(c => (c.id === id ? { ...c, [field]: value } : c)));
-  };
-
-  const updateExtraParam = (id: string, key: string, value: string) => {
-    setConfigs(configs.map(c => {
-      if (c.id !== id) return c;
-      return { ...c, extra_params: { ...c.extra_params, [key]: value } };
-    }));
+  const updateConfig = (id: string, field: keyof NetworkApiConfig, value: any) => {
+    setConfigs(prev => prev.map(c => c.id === id ? { ...c, [field]: value } : c));
   };
 
   const autoSaveToggle = async (id: string, field: 'enabled' | 'available_for_purchase', value: boolean) => {
-    setConfigs(prev => prev.map(c => (c.id === id ? { ...c, [field]: value } : c)));
+    updateConfig(id, field, value);
     try {
-      const { error } = await supabase.from('network_api_configs').update({ [field]: value }).eq('id', id);
-      if (error) throw error;
-      const label = field === 'enabled' ? 'API Delivery' : 'Available for purchase';
-      toast({ title: `${label} ${value ? 'enabled' : 'disabled'}`, description: 'Changes saved immediately.' });
-    } catch {
-      setConfigs(prev => prev.map(c => (c.id === id ? { ...c, [field]: !value } : c)));
-      toast({ title: 'Failed to update setting', description: 'Please try again.', variant: 'destructive' });
-    }
-  };
+      const cfg = configs.find(c => c.id === id);
+      const network = cfg?.network;
+      const label = field === 'available_for_purchase' ? 'Customer availability' : 'API delivery';
+      const stateDesc = value ? 'turned ON' : 'turned OFF';
 
-  const saveConfig = async (id: string) => {
-    const config = configs.find(c => c.id === id);
-    if (!config) return;
-    setSaving(id);
-    const { error } = await supabase.from('network_api_configs').update({
-      api_base_url: config.api_base_url,
-      api_key: config.api_key,
-      api_secret: config.api_secret,
-      extra_params: config.extra_params,
-    }).eq('id', id);
-    setSaving(null);
-    if (error) toast({ title: 'Error saving config', description: error.message, variant: 'destructive' });
-    else toast({ title: 'Saved', description: `${config.network} API settings updated.` });
-  };
-
-  const saveSmsSettings = async () => {
-    setSavingSms(true);
-    try {
-      const entries = Object.entries(smsSettings).map(([key, value]) => ({
-        key,
-        value,
+      const payload: Record<string, any> = {
+        [field]: value,
         updated_at: new Date().toISOString(),
-      }));
-      for (const entry of entries) {
-        const { error } = await supabase.from('platform_settings').upsert(entry, { onConflict: 'key' });
-        if (error) throw error;
-      }
-      toast({ title: 'SMS settings saved', description: 'Wittyflow API configuration updated.' });
+      };
+      if (network === 'MTN' && field === 'enabled') return;
+
+      const { error } = await supabase
+        .from('network_api_configs')
+        .update(payload)
+        .eq('id', id);
+      if (error) throw error;
+      toast({
+        title: `${network} ${label} ${stateDesc}`,
+        description: field === 'available_for_purchase'
+          ? (value ? `${network} is now visible to customers and stores.` : `${network} is hidden from purchase.`)
+          : (value ? `New ${network} orders will be delivered automatically via API.` : `New ${network} orders will route to the manual queue.`),
+        variant: 'success',
+      });
     } catch {
+      updateConfig(id, field, !value);
       toast({ title: 'Failed to save setting', variant: 'destructive' });
-    } finally {
-      setSavingSms(false);
     }
   };
 
   // --- MTN multi-provider switching (backend enforces mutual exclusion) ---
-  const currentMtnProvider = mtnMgmt
-    ? mtnMgmt.portal02_api_enabled 
-      ? 'Portal-02' 
-      : mtnMgmt.iget_api_enabled 
-      ? 'iGet' 
-      : mtnMgmt.powergh_api_enabled ? 'PowerGH' 
+  const currentMtnProvider: 'Portal-02' | 'iGet' | 'PowerGH' | 'PowerConnect' | 'Manual' = mtnMgmt
+    ? mtnMgmt.portal02_api_enabled ? 'Portal-02'
+      : mtnMgmt.iget_api_enabled ? 'iGet'
+      : mtnMgmt.powergh_api_enabled ? 'PowerGH'
+      : mtnMgmt.powerconnect_api_enabled ? 'PowerConnect'
       : 'Manual'
     : 'Manual';
 
-  const requestMtnToggle = (target: 'Portal-02' | 'iGet' | 'PowerGH' | 'PowerConnect', turnOn: boolean) => {
+  const requestMtnToggle = (target: 'Portal-02' | 'iGet' | 'PowerGH' | 'PowerConnect' | 'Manual', turnOn: boolean) => {
     if (!mtnMgmt) return;
-    if (turnOn) {
-      setPendingMtnChange({ provider: target, label: target });
-    } else {
+    if (target === 'Manual' || !turnOn) {
       setPendingMtnChange({ provider: 'Manual', label: 'Manual processing (all APIs OFF)' });
+    } else {
+      setPendingMtnChange({ provider: target, label: target === 'PowerGH' ? 'POWER GH TOP' : target });
     }
   };
 
@@ -294,52 +192,71 @@ export default function AdminApiPage() {
         p_provider: pendingMtnChange.provider,
         p_bundle_type: mtnBundleType,
         p_powergh_tier: powerghTier,
-      });
-      if (error) throw error;
-      setMtnMgmt(data as unknown as MtnManagement);
-      toast({ title: 'MTN delivery mode updated', description: 'Only new orders are affected. Existing orders keep their original provider.', variant: 'success' });
-    } catch (error) {
-      toast({ title: 'Change not saved', description: (error as any)?.message || (error instanceof Error ? error.message : 'Please refresh and try again.'), variant: 'destructive' });
-    } finally { 
-      setSavingMtn(false); 
-      setPendingMtnChange(null); 
-    }
-  };
-
-  const savePowerghTier = async () => {
-    if (!mtnMgmt || savingMtn) return;
-    setSavingMtn(true);
-    try {
-      const { data, error } = await supabase.rpc('admin_switch_mtn_provider', {
-        p_provider: currentMtnProvider,
-        p_bundle_type: mtnBundleType,
+        p_powerconnect_product: powerconnectProduct,
         p_expected_provider: currentMtnProvider,
-        p_powergh_tier: powerghTier,
       } as any);
       if (error) throw error;
       setMtnMgmt(data as unknown as MtnManagement);
-      toast({ title: 'Power GH service tier saved', description: 'Applies to new Power GH orders.', variant: 'success' });
+      toast({
+        title: 'MTN delivery provider updated',
+        description: `Active provider: ${pendingMtnChange.label}. Applies to new orders.`,
+        variant: 'success'
+      });
     } catch (error) {
-      toast({ title: 'Not saved', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
-    } finally { setSavingMtn(false); }
+      toast({
+        title: 'Change not saved',
+        description: (error as any)?.message || 'Please refresh and try again.',
+        variant: 'destructive'
+      });
+    } finally {
+      setSavingMtn(false);
+      setPendingMtnChange(null);
+    }
   };
 
-  const saveMtnBundleType = async () => {
-    if (!mtnMgmt || savingMtn) return;
-    setSavingMtn(true);
+  // Auto-save dropdown sub-options (bundle type, powergh tier, powerconnect product)
+  const updateMtnOption = async (updates: { p_bundle_type?: string; p_powergh_tier?: string; p_powerconnect_product?: string }) => {
     try {
       const { data, error } = await supabase.rpc('admin_switch_mtn_provider', {
         p_provider: currentMtnProvider,
-        p_bundle_type: mtnBundleType,
-        p_powergh_tier: powerghTier,
-      });
+        p_bundle_type: updates.p_bundle_type || mtnBundleType,
+        p_powergh_tier: updates.p_powergh_tier || powerghTier,
+        p_powerconnect_product: updates.p_powerconnect_product || powerconnectProduct,
+        p_expected_provider: currentMtnProvider,
+      } as any);
       if (error) throw error;
       setMtnMgmt(data as unknown as MtnManagement);
-      toast({ title: 'Provider config saved', description: 'Applies to new MTN orders.', variant: 'success' });
-    } catch (error) {
-      toast({ title: 'Not saved', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
-    } finally { 
-      setSavingMtn(false); 
+      toast({ title: 'Saved automatically', description: 'Updated provider configuration.', variant: 'success' });
+    } catch (err: any) {
+      toast({ title: 'Auto-save failed', description: err?.message, variant: 'destructive' });
+    }
+  };
+
+  const saveSmsSettings = async () => {
+    setSavingSms(true);
+    try {
+      for (const [key, value] of Object.entries(smsSettings)) {
+        await supabase.from('platform_settings').update({ value, updated_at: new Date().toISOString() }).eq('key', key);
+      }
+      toast({ title: 'SMS settings saved!', variant: 'success' });
+    } catch {
+      toast({ title: 'Failed to save SMS settings', variant: 'destructive' });
+    } finally {
+      setSavingSms(false);
+    }
+  };
+
+  const savePaystackSettings = async () => {
+    setSavingPaystack(true);
+    try {
+      for (const [key, value] of Object.entries(paystackSettings)) {
+        await supabase.from('platform_settings').update({ value, updated_at: new Date().toISOString() }).eq('key', key);
+      }
+      toast({ title: 'Paystack settings saved!', variant: 'success' });
+    } catch {
+      toast({ title: 'Failed to save Paystack settings', variant: 'destructive' });
+    } finally {
+      setSavingPaystack(false);
     }
   };
 
@@ -348,281 +265,386 @@ export default function AdminApiPage() {
   const igetWebhookUrl = `https://${projectId}.supabase.co/functions/v1/order-webhook`;
   const igetBaseUrl = 'https://iget.onrender.com';
 
-  const copyToClipboard = (text: string) => {
+  const copyToClipboard = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const renderToggleRow = (
-    label: string,
-    description: string,
-    checked: boolean,
-    onCheckedChange: (v: boolean) => void,
-    disabled = false,
-    ariaLabel?: string
-  ) => (
-    <div className="flex items-center justify-between py-2 border-b border-border/40 last:border-0">
-      <div className="space-y-0.5 pr-4">
-        <Label className="text-sm font-medium">{label}</Label>
-        <p className="text-xs text-muted-foreground">{description}</p>
-      </div>
-      <Switch
-        checked={checked}
-        onCheckedChange={onCheckedChange}
-        disabled={disabled}
-        aria-label={ariaLabel || label}
-      />
-    </div>
-  );
-
-  const renderKeyField = (key: string, label: string, value: string, onChange: (v: string) => void, placeholder = 'Enter key', isSecret = false) => {
-    const show = showKeys[key] || false;
-    return (
-      <div>
-        <Label>{label} {isSecret && <span className="text-muted-foreground font-normal">(optional)</span>}</Label>
-        <div className="relative mt-1">
-          <Input
-            type={show ? 'text' : 'password'}
-            placeholder={placeholder}
-            value={value}
-            onChange={e => onChange(e.target.value)}
-            className="font-mono text-xs pr-10"
-          />
-          <button
-            type="button"
-            onClick={() => setShowKeys(prev => ({ ...prev, [key]: !prev[key] }))}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-          >
-            {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-          </button>
-        </div>
-      </div>
-    );
+    setCopied(label);
+    setTimeout(() => setCopied(null), 2000);
   };
 
   if (loading) {
     return (
       <AdminLayout>
         <div className="flex items-center justify-center py-20">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
         </div>
       </AdminLayout>
     );
   }
 
   const mtnConfig = configs.find(c => c.network === 'MTN');
+  const otherConfigs = configs.filter(c => c.network !== 'MTN');
 
   return (
     <AdminLayout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-display font-bold text-foreground">API Settings</h1>
-          <p className="text-sm text-muted-foreground mt-1">Configure external supplier APIs, SMS gateway, and public developer endpoints.</p>
+          <h1 className="text-2xl font-bold font-display text-foreground">API Settings</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Configure supplier APIs, network availability, and automated delivery routing.
+          </p>
         </div>
 
-        <Tabs defaultValue="networks" className="space-y-4">
-          <TabsList className="bg-secondary/40 border border-border/50">
+        <Tabs defaultValue="networks" className="w-full">
+          <TabsList className="grid w-full grid-cols-4 max-w-lg">
             <TabsTrigger value="networks">Network APIs</TabsTrigger>
-            <TabsTrigger value="sms">SMS Gateway</TabsTrigger>
-            <TabsTrigger value="paystack">Payment Gateway</TabsTrigger>
-            <TabsTrigger value="autorefund">Auto-Refund</TabsTrigger>
-            <TabsTrigger value="public">Public API</TabsTrigger>
+            <TabsTrigger value="paystack">Paystack</TabsTrigger>
+            <TabsTrigger value="sms">SMS API</TabsTrigger>
+            <TabsTrigger value="public">Our API</TabsTrigger>
           </TabsList>
 
-          {/* NETWORKS TAB */}
-          <TabsContent value="networks" className="space-y-4">
-            {/* Global MTN Availability Switch */}
-            {mtnConfig && (
-              <div className="glass-card glow-border p-4">
-                {renderToggleRow(
-                  'Available for Purchase (MTN)',
-                  mtnConfig.available_for_purchase
-                    ? 'MTN is shown to customers, guests and stores. The API Delivery switches below choose who delivers.'
-                    : 'MTN is hidden everywhere. No new MTN orders can be placed.',
-                  mtnConfig.available_for_purchase,
-                  v => autoSaveToggle(mtnConfig.id, 'available_for_purchase', v),
-                  false,
-                  'MTN available for customers'
-                )}
-              </div>
-            )}
-
-            {/* MTN Multi-Provider Grid (4 APIs, 1 Active at a time) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Card 1 — MTN / iGet */}
-            <div className="glass-card glow-border p-5 space-y-4" aria-label="MTN / iGet provider configuration">
-              <div className="flex items-center gap-3">
-                <Wifi className="w-5 h-5 text-primary" />
-                <h3 className="font-display font-semibold text-foreground text-lg">MTN / iGet</h3>
-              </div>
-              <div className="space-y-3">
-                {renderToggleRow(
-                  'API Delivery',
-                  mtnMgmt?.iget_api_enabled
-                    ? 'Orders delivered automatically via iGet. Switching this ON turns all other MTN APIs OFF.'
-                    : 'OFF — new MTN orders are processed by another provider or manually.',
-                  mtnMgmt?.iget_api_enabled === true,
-                  v => requestMtnToggle('iGet', v),
-                  !mtnMgmt || savingMtn,
-                  'iGet API delivery'
-                )}
-              </div>
-              <div>
-                <Label>Base URL</Label>
-                <Input value={igetBaseUrl} readOnly className="mt-1 font-mono text-xs" />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="iget-bundle-type">Bundle Type (Auto-saves on change)</Label>
-                <Select value={mtnBundleType} onValueChange={(val) => { setMtnBundleType(val); void updateMtnOption({ p_bundle_type: val }); }}>
-                  <SelectTrigger id="iget-bundle-type" className="w-[200px]"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="mtnup2u">mtnup2u (Default)</SelectItem>
-                    <SelectItem value="mtn-justforu">mtn-justforu</SelectItem>
-                    <SelectItem value="mtn-fibre">mtn-fibre</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Webhook URL</Label>
-                <div className="flex gap-2 mt-1">
-                  <Input value={igetWebhookUrl} readOnly className="font-mono text-xs" />
-                  <Button type="button" variant="outline" size="sm" onClick={() => copyToClipboard(igetWebhookUrl)}>
-                    {copied ? 'Copied' : 'Copy'}
-                  </Button>
+          {/* ======================================================== */}
+          {/* TAB 1: NETWORK APIs (SWITCHBOARD + CREDENTIALS)           */}
+          {/* ======================================================== */}
+          <TabsContent value="networks" className="space-y-6 mt-4">
+            
+            {/* 1. DISPATCH SWITCHBOARD */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-base font-semibold text-foreground flex items-center gap-2">
+                    <Wifi className="w-4 h-4 text-primary" /> Network Dispatch Switchboard
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    Instantly toggle customer purchase availability and choose automated delivery providers.
+                  </p>
                 </div>
               </div>
+
+              {/* Network 1: MTN Ghana */}
+              {mtnConfig && (
+                <div className="glass-card glow-border p-5 rounded-2xl space-y-4" aria-label="MTN Dispatch Card">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/50">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 flex items-center justify-center font-bold text-xs">
+                        MTN
+                      </div>
+                      <div>
+                        <h4 className="font-semibold text-foreground text-sm">MTN Ghana</h4>
+                        <p className="text-xs text-muted-foreground">
+                          {mtnConfig.available_for_purchase ? 'Available in customer store' : 'Hidden from store & purchase'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <Label htmlFor="mtn-avail" className="text-xs text-muted-foreground">Store Available</Label>
+                      <Switch
+                        id="mtn-avail"
+                        checked={mtnConfig.available_for_purchase}
+                        onCheckedChange={v => autoSaveToggle(mtnConfig.id, 'available_for_purchase', v)}
+                      />
+                    </div>
+                  </div>
+
+                  {/* MTN Multi-Provider Selector */}
+                  <div className="space-y-3 pt-1">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-medium text-foreground">Active Automatic Delivery Provider</Label>
+                      <span className="text-[11px] font-mono text-primary font-semibold bg-primary/10 px-2.5 py-0.5 rounded-full">
+                        Active: {currentMtnProvider === 'PowerGH' ? 'POWER GH TOP' : currentMtnProvider}
+                      </span>
+                    </div>
+
+                    {/* 5-way Provider Selector Pill Grid */}
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                      {[
+                        { id: 'iGet', label: 'iGet', sub: mtnBundleType },
+                        { id: 'PowerGH', label: 'POWER GH TOP', sub: powerghTier },
+                        { id: 'PowerConnect', label: 'PowerConnect', sub: powerconnectProduct },
+                        { id: 'Portal-02', label: 'Portal-02', sub: 'Direct API' },
+                        { id: 'Manual', label: 'Manual', sub: 'All APIs OFF' },
+                      ].map(p => {
+                        const isActive = currentMtnProvider === p.id;
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => {
+                              if (p.id === 'Manual') requestMtnToggle('Manual' as any, false);
+                              else requestMtnToggle(p.id as any, true);
+                            }}
+                            className={`p-3 rounded-xl border text-left transition-all ${
+                              isActive
+                                ? 'border-primary bg-primary/10 ring-1 ring-primary text-foreground shadow-sm'
+                                : 'border-border bg-card/40 hover:bg-muted/40 text-muted-foreground'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="font-semibold text-xs text-foreground">{p.label}</span>
+                              <div className={`w-2 h-2 rounded-full ${isActive ? 'bg-primary' : 'bg-muted-foreground/30'}`} />
+                            </div>
+                            <span className="text-[10px] block truncate font-mono opacity-80">{p.sub}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Sub-tier selector depending on active provider */}
+                    {currentMtnProvider === 'PowerGH' && (
+                      <div className="mt-2 p-3 rounded-xl bg-muted/40 border border-border/50 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs text-muted-foreground">POWER GH Service Tier (Auto-saves):</span>
+                        <Select value={powerghTier} onValueChange={(val) => { setPowerghTier(val); void updateMtnOption({ p_powergh_tier: val }); }}>
+                          <SelectTrigger className="w-[180px] h-8 text-xs font-mono"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="mtn1">mtn1</SelectItem>
+                            <SelectItem value="mtn2">mtn2</SelectItem>
+                            <SelectItem value="mtn3">mtn3</SelectItem>
+                            <SelectItem value="mtn4">mtn4</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+
+                    {currentMtnProvider === 'iGet' && (
+                      <div className="mt-2 p-3 rounded-xl bg-muted/40 border border-border/50 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs text-muted-foreground">iGet Bundle Type (Auto-saves):</span>
+                        <Select value={mtnBundleType} onValueChange={(val) => { setMtnBundleType(val); void updateMtnOption({ p_bundle_type: val }); }}>
+                          <SelectTrigger className="w-[180px] h-8 text-xs font-mono"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="mtnup2u">mtnup2u (Default)</SelectItem>
+                            <SelectItem value="mtn-justforu">mtn-justforu</SelectItem>
+                            <SelectItem value="mtn-fibre">mtn-fibre</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+
+                    {currentMtnProvider === 'PowerConnect' && (
+                      <div className="mt-2 p-3 rounded-xl bg-muted/40 border border-border/50 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs text-muted-foreground">PowerConnect Product (Auto-saves):</span>
+                        <Select value={powerconnectProduct} onValueChange={(val) => { setPowerconnectProduct(val); void updateMtnOption({ p_powerconnect_product: val }); }}>
+                          <SelectTrigger className="w-[180px] h-8 text-xs font-mono"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="mtn2">mtn2 (Standard)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Networks 2 & 3: AirtelTigo and Telecel */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {otherConfigs.map(config => (
+                  <div key={config.id} className="glass-card glow-border p-5 rounded-2xl space-y-4">
+                    <div className="flex items-center justify-between pb-3 border-b border-border/50">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${
+                          config.network === 'Telecel' ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                        }`}>
+                          {config.network === 'Telecel' ? 'TC' : 'AT'}
+                        </div>
+                        <div>
+                          <h4 className="font-semibold text-foreground text-sm">{config.network}</h4>
+                          <p className="text-xs text-muted-foreground">Fulfillment via iGet API</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <Label className="text-xs font-medium text-foreground">Available for Customers</Label>
+                          <p className="text-[11px] text-muted-foreground">Show in customer and store catalog</p>
+                        </div>
+                        <Switch
+                          checked={config.available_for_purchase}
+                          onCheckedChange={v => autoSaveToggle(config.id, 'available_for_purchase', v)}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-border/40">
+                        <div>
+                          <Label className="text-xs font-medium text-foreground">API Delivery</Label>
+                          <p className="text-[11px] text-muted-foreground">
+                            {config.enabled ? 'Auto-delivered via iGet API' : 'Manual processing in Fulfillment Queue'}
+                          </p>
+                        </div>
+                        <Switch
+                          checked={config.enabled}
+                          onCheckedChange={v => autoSaveToggle(config.id, 'enabled', v)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
 
-            {/* Card 2 — MTN / POWER GH TOP */}
-            <div className="glass-card glow-border p-5 space-y-4" aria-label="MTN / POWER GH TOP provider configuration">
+            {/* 2. TECHNICAL CREDENTIALS & WEBHOOKS (Expandable) */}
+            <div className="pt-2">
+              <Accordion type="single" collapsible className="w-full">
+                <AccordionItem value="credentials" className="border border-border/60 rounded-2xl glass-card px-5">
+                  <AccordionTrigger className="text-sm font-semibold hover:no-underline py-4">
+                    <div className="flex items-center gap-2.5">
+                      <Key className="w-4 h-4 text-primary" />
+                      <span>Provider API Credentials & Webhook Endpoints</span>
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent className="pt-2 pb-5 space-y-5">
+                    <p className="text-xs text-muted-foreground">
+                      Base URLs and webhook endpoints used by automated dispatchers. API keys are managed securely in backend secrets.
+                    </p>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {/* iGet Credentials */}
+                      <div className="p-4 rounded-xl bg-background/50 border border-border/50 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-xs text-foreground">iGet API Endpoints</span>
+                          <span className="text-[10px] bg-secondary px-2 py-0.5 rounded font-mono">Shared for MTN/AT/TC</span>
+                        </div>
+                        <div>
+                          <Label className="text-[11px]">Base URL</Label>
+                          <Input value={igetBaseUrl} readOnly className="mt-1 font-mono text-xs h-8" />
+                        </div>
+                        <div>
+                          <Label className="text-[11px]">Webhook Callback</Label>
+                          <div className="flex gap-2 mt-1">
+                            <Input value={igetWebhookUrl} readOnly className="font-mono text-xs h-8" />
+                            <Button type="button" variant="outline" size="sm" className="h-8 px-2.5" onClick={() => copyToClipboard(igetWebhookUrl, 'iget')}>
+                              {copied === 'iget' ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
+                            </Button>
+                          </div>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">Uses secret <code className="bg-background px-1 py-0.5 rounded font-mono">IGET_API_KEY</code>.</p>
+                      </div>
+
+                      {/* POWER GH TOP Credentials */}
+                      <div className="p-4 rounded-xl bg-background/50 border border-border/50 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-xs text-foreground">POWER GH TOP Endpoints</span>
+                          <span className="text-[10px] bg-secondary px-2 py-0.5 rounded font-mono">MTN Dedicated</span>
+                        </div>
+                        <div>
+                          <Label className="text-[11px]">Base URL</Label>
+                          <Input value="https://www.powergh.top/api/v1" readOnly className="mt-1 font-mono text-xs h-8" />
+                        </div>
+                        <div>
+                          <Label className="text-[11px]">Webhook Callback</Label>
+                          <div className="flex gap-2 mt-1">
+                            <Input value={igetWebhookUrl} readOnly className="font-mono text-xs h-8" />
+                            <Button type="button" variant="outline" size="sm" className="h-8 px-2.5" onClick={() => copyToClipboard(igetWebhookUrl, 'powergh')}>
+                              {copied === 'powergh' ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
+                            </Button>
+                          </div>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">Uses secret <code className="bg-background px-1 py-0.5 rounded font-mono">POWERGH_API_KEY</code>.</p>
+                      </div>
+
+                      {/* PowerConnect Credentials */}
+                      <div className="p-4 rounded-xl bg-background/50 border border-border/50 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-xs text-foreground">PowerConnect Endpoints</span>
+                          <span className="text-[10px] bg-secondary px-2 py-0.5 rounded font-mono">MTN Dedicated</span>
+                        </div>
+                        <div>
+                          <Label className="text-[11px]">Base URL</Label>
+                          <Input value="https://powerconnectgh.com" readOnly className="mt-1 font-mono text-xs h-8" />
+                        </div>
+                        <p className="text-[11px] text-muted-foreground pt-1">Uses secret <code className="bg-background px-1 py-0.5 rounded font-mono">POWERCONNECT_API_KEY</code>.</p>
+                      </div>
+
+                      {/* Portal-02 Credentials */}
+                      <div className="p-4 rounded-xl bg-background/50 border border-border/50 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-xs text-foreground">Portal-02 Endpoints</span>
+                          <span className="text-[10px] bg-secondary px-2 py-0.5 rounded font-mono">Legacy MTN</span>
+                        </div>
+                        <div>
+                          <Label className="text-[11px]">Base URL</Label>
+                          <Input value={mtnConfig?.api_base_url || 'https://www.portal-02.com/api/v1'} readOnly className="mt-1 font-mono text-xs h-8" />
+                        </div>
+                        <p className="text-[11px] text-muted-foreground pt-1">Configured in MTN network API credentials.</p>
+                      </div>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
+            </div>
+          </TabsContent>
+
+          {/* Paystack */}
+          <TabsContent value="paystack" className="space-y-4 mt-4">
+            <div className="glass-card glow-border p-5 space-y-5">
               <div className="flex items-center gap-3">
-                <Wifi className="w-5 h-5 text-primary" />
-                <h3 className="font-display font-semibold text-foreground text-lg">MTN / POWER GH TOP</h3>
-              </div>
-              <div className="space-y-3">
-                {renderToggleRow(
-                  'API Delivery',
-                  mtnMgmt?.powergh_api_enabled
-                    ? 'Orders delivered automatically via POWER GH TOP API. Switching this ON turns all other MTN APIs OFF.'
-                    : 'OFF — new MTN orders are processed by another provider or manually.',
-                  mtnMgmt?.powergh_api_enabled === true,
-                  v => requestMtnToggle('PowerGH', v),
-                  !mtnMgmt || savingMtn,
-                  'Power GH API delivery'
-                )}
-              </div>
-              <div>
-                <Label>Base URL</Label>
-                <Input value="https://www.powergh.top/api/v1" readOnly className="mt-1 font-mono text-xs" />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="powergh-tier">Service Tier (Auto-saves on change)</Label>
-                <Select value={powerghTier} onValueChange={(val) => { setPowerghTier(val); void updateMtnOption({ p_powergh_tier: val }); }}>
-                  <SelectTrigger id="powergh-tier" className="w-[200px]"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="mtn1">mtn1</SelectItem>
-                    <SelectItem value="mtn2">mtn2</SelectItem>
-                    <SelectItem value="mtn3">mtn3</SelectItem>
-                    <SelectItem value="mtn4">mtn4</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Webhook URL</Label>
-                <div className="flex gap-2 mt-1">
-                  <Input value={igetWebhookUrl} readOnly className="font-mono text-xs" />
-                  <Button type="button" variant="outline" size="sm" onClick={() => copyToClipboard(igetWebhookUrl)}>
-                    {copied ? 'Copied' : 'Copy'}
-                  </Button>
+                <CreditCard className="w-5 h-5 text-primary" />
+                <div>
+                  <h3 className="font-display font-semibold text-foreground text-lg">Paystack Integration</h3>
+                  <p className="text-xs text-muted-foreground mt-1">Configure Paystack keys for automatic wallet top-ups</p>
                 </div>
               </div>
-            </div>
-
-            {/* Card 3 — MTN / PowerConnect */}
-            <div className="glass-card glow-border p-5 space-y-4" aria-label="MTN / PowerConnect provider configuration">
-              <div className="flex items-center gap-3">
-                <Wifi className="w-5 h-5 text-primary" />
-                <h3 className="font-display font-semibold text-foreground text-lg">MTN / PowerConnect</h3>
-              </div>
-              <div className="space-y-3">
-                {renderToggleRow(
-                  'API Delivery',
-                  mtnMgmt?.powerconnect_api_enabled
-                    ? 'Orders delivered automatically via PowerConnect API. Switching this ON turns all other MTN APIs OFF.'
-                    : 'OFF — new MTN orders are processed by another provider or manually.',
-                  mtnMgmt?.powerconnect_api_enabled === true,
-                  v => requestMtnToggle('PowerConnect', v),
-                  !mtnMgmt || savingMtn,
-                  'PowerConnect API delivery'
-                )}
+              <div>
+                <Label>Paystack Public Key</Label>
+                <Input placeholder="pk_test_... or pk_live_..." value={paystackSettings.paystack_public_key}
+                  onChange={e => setPaystackSettings(p => ({ ...p, paystack_public_key: e.target.value }))}
+                  className="mt-1 font-mono text-xs" />
               </div>
               <div>
-                <Label>Base URL</Label>
-                <Input value="https://powerconnectgh.com" readOnly className="mt-1 font-mono text-xs" />
+                <Label>Paystack Secret Key</Label>
+                <div className="relative mt-1">
+                  <Input type={showPaystackSecret ? 'text' : 'password'} placeholder="sk_test_... or sk_live_..."
+                    value={paystackSettings.paystack_secret_key}
+                    onChange={e => setPaystackSettings(p => ({ ...p, paystack_secret_key: e.target.value }))}
+                    className="mt-1 font-mono text-xs pr-10" />
+                  <button type="button" onClick={() => setShowPaystackSecret(!showPaystackSecret)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors">
+                    {showPaystackSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Get your keys from your{' '}
+                  <a href="https://dashboard.paystack.com/#/settings/developers" target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                    Paystack Dashboard
+                  </a>
+                </p>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="powerconnect-product">Product (Auto-saves on change)</Label>
-                <Select value={powerconnectProduct} onValueChange={(val) => { setPowerconnectProduct(val); void updateMtnOption({ p_powerconnect_product: val }); }}>
-                  <SelectTrigger id="powerconnect-product" className="w-[200px]"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="mtn2">mtn2 (Standard / Default)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              <Button onClick={savePaystackSettings} disabled={savingPaystack} className="gap-2">
+                {savingPaystack && <Loader2 className="w-4 h-4 animate-spin" />}
+                Save Paystack Settings
+              </Button>
             </div>
+          </TabsContent>
 
-            {/* Card 4 — MTN / Portal-02 */}
-            <div className="glass-card glow-border p-5 space-y-4" aria-label="MTN / Portal-02 provider configuration">
-              <div className="flex items-center gap-3">
-                <Wifi className="w-5 h-5 text-primary" />
-                <h3 className="font-display font-semibold text-foreground text-lg">MTN / Portal-02</h3>
-              </div>
-              <div className="space-y-3">
-                {renderToggleRow(
-                  'API Delivery',
-                  mtnMgmt?.portal02_api_enabled
-                    ? 'Orders delivered automatically via Portal-02. Switching this ON turns all other MTN APIs OFF.'
-                    : 'OFF — new MTN orders are processed by another provider or manually.',
-                  mtnMgmt?.portal02_api_enabled === true,
-                  v => requestMtnToggle('Portal-02', v),
-                  !mtnMgmt || savingMtn,
-                  'Portal-02 API delivery'
-                )}
-              </div>
-              <div>
-                <Label>Base URL</Label>
-                <Input value={configs.find(c => c.network === 'MTN')?.api_base_url || 'https://02portal.xyz/api'} readOnly className="mt-1 font-mono text-xs" />
-              </div>
-            </div>
-          </div>
-
-        </TabsContent>
-
-          {/* SMS TAB */}
-          <TabsContent value="sms" className="space-y-4">
+          {/* SMS API */}
+          <TabsContent value="sms" className="space-y-4 mt-4">
             <div className="glass-card glow-border p-5 space-y-4">
-              <h3 className="font-display font-semibold text-foreground text-lg">Wittyflow SMS Gateway</h3>
+              <h3 className="font-display font-semibold text-foreground text-lg">SMS Gateway (Wittyflow)</h3>
+              <p className="text-xs text-muted-foreground">Configure Wittyflow SMS credentials for notifications and delivery alerts</p>
               <div>
-                <Label>API Base URL</Label>
-                <Input value={smsSettings.sms_api_base_url} onChange={e => setSmsSettings(s => ({ ...s, sms_api_base_url: e.target.value }))} className="mt-1 font-mono text-xs" />
+                <Label>Base URL</Label>
+                <Input placeholder="https://api.wittyflow.com/v1" value={smsSettings.sms_api_base_url}
+                  onChange={e => setSmsSettings(p => ({ ...p, sms_api_base_url: e.target.value }))} className="mt-1 font-mono text-xs" />
               </div>
               <div>
                 <Label>App ID</Label>
-                <Input value={smsSettings.sms_app_id} onChange={e => setSmsSettings(s => ({ ...s, sms_app_id: e.target.value }))} className="mt-1 font-mono text-xs" />
+                <Input placeholder="Enter Wittyflow App ID" value={smsSettings.sms_app_id}
+                  onChange={e => setSmsSettings(p => ({ ...p, sms_app_id: e.target.value }))} className="mt-1 font-mono text-xs" />
               </div>
               <div>
                 <Label>App Secret</Label>
-                <div className="relative mt-1">
-                  <Input type={showSmsSecret ? 'text' : 'password'} value={smsSettings.sms_app_secret} onChange={e => setSmsSettings(s => ({ ...s, sms_app_secret: e.target.value }))} className="font-mono text-xs pr-10" />
-                  <button type="button" onClick={() => setShowSmsSecret(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                    {showSmsSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
+                <Input placeholder="Enter Wittyflow App Secret" value={smsSettings.sms_app_secret} type="password"
+                  onChange={e => setSmsSettings(p => ({ ...p, sms_app_secret: e.target.value }))} className="mt-1 font-mono text-xs" />
               </div>
               <div>
                 <Label>Sender ID</Label>
-                <Input value={smsSettings.sms_sender_id} onChange={e => setSmsSettings(s => ({ ...s, sms_sender_id: e.target.value }))} className="mt-1 font-mono text-xs" />
+                <Input placeholder="e.g. DATA360" value={smsSettings.sms_sender_id}
+                  onChange={e => setSmsSettings(p => ({ ...p, sms_sender_id: e.target.value }))} className="mt-1" />
+              </div>
+              <div>
+                <Label>Callback URL <span className="text-muted-foreground font-normal">(optional)</span></Label>
+                <Input placeholder="https://your-domain.com/sms-callback" value={smsSettings.sms_callback_url}
+                  onChange={e => setSmsSettings(p => ({ ...p, sms_callback_url: e.target.value }))} className="mt-1 font-mono text-xs" />
               </div>
               <Button onClick={saveSmsSettings} disabled={savingSms} className="gap-2">
                 {savingSms && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -631,76 +653,66 @@ export default function AdminApiPage() {
             </div>
           </TabsContent>
 
-          {/* PAYSTACK TAB */}
-          <TabsContent value="paystack" className="space-y-4">
-            <div className="glass-card glow-border p-5 space-y-4">
-              <div className="flex items-center gap-3">
-                <CreditCard className="w-5 h-5 text-primary" />
-                <h3 className="font-display font-semibold text-foreground text-lg">Paystack Configuration</h3>
-              </div>
-              <div>
-                <Label>Secret Key</Label>
-                <div className="relative mt-1">
-                  <Input type={showPaystackKey ? 'text' : 'password'} value={paystackKey} onChange={e => setPaystackKey(e.target.value)} className="font-mono text-xs pr-10" />
-                  <button type="button" onClick={() => setShowPaystackKey(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                    {showPaystackKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-              <Button onClick={savePaystackKey} disabled={savingPaystack} className="gap-2">
-                {savingPaystack && <Loader2 className="w-4 h-4 animate-spin" />}
-                Save Paystack Key
-              </Button>
-            </div>
-          </TabsContent>
-
-          {/* AUTO-REFUND TAB */}
-          <TabsContent value="autorefund" className="space-y-4">
-            <div className="glass-card glow-border p-5 space-y-4">
-              <h3 className="font-display font-semibold text-foreground text-lg">Automatic Refund Settings</h3>
-              {renderToggleRow('Enable Auto-Refunds', 'Automatically refund failed orders', autoRefundSettings.auto_refund_enabled, v => setAutoRefundSettings(s => ({ ...s, auto_refund_enabled: v })))}
-              <div>
-                <Label>Maximum Auto-Refund Amount (GHS)</Label>
-                <Input value={autoRefundSettings.auto_refund_max_amount} onChange={e => setAutoRefundSettings(s => ({ ...s, auto_refund_max_amount: e.target.value }))} className="mt-1 font-mono text-xs w-48" />
-              </div>
-              <Button onClick={saveAutoRefundSettings} disabled={savingAutoRefund} className="gap-2">
-                {savingAutoRefund && <Loader2 className="w-4 h-4 animate-spin" />}
-                Save Auto-Refund Settings
-              </Button>
-            </div>
-          </TabsContent>
-
-          {/* PUBLIC API TAB */}
-          <TabsContent value="public" className="space-y-4">
+          {/* Public API */}
+          <TabsContent value="public" className="space-y-4 mt-4">
             <div className="glass-card glow-border p-5 space-y-4">
               <h3 className="font-display font-semibold text-foreground text-lg">DATA360 Public API</h3>
+              <p className="text-sm text-muted-foreground">
+                Share this API endpoint with third-party integrators who want to connect their websites to DATA360 for data purchases.
+              </p>
               <div>
                 <Label>API Endpoint</Label>
                 <div className="flex gap-2 mt-1">
                   <Input value={publicApiUrl} readOnly className="font-mono text-xs" />
-                  <Button variant="outline" size="icon" onClick={() => copyToClipboard(publicApiUrl)}>
-                    {copied ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4" />}
+                  <Button variant="outline" size="icon" onClick={() => copyToClipboard(publicApiUrl, 'public')}>
+                    {copied === 'public' ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4" />}
                   </Button>
+                </div>
+              </div>
+              <div className="rounded-lg bg-secondary/50 p-4 space-y-3">
+                <h4 className="font-semibold text-foreground text-sm">API Documentation</h4>
+                <div className="text-xs text-muted-foreground space-y-2">
+                  <p><strong>POST</strong> <code className="bg-background px-1 py-0.5 rounded">/place-order</code></p>
+                  <p>Headers: <code className="bg-background px-1 py-0.5 rounded">Authorization: Bearer YOUR_API_KEY</code></p>
+                  <p>Body:</p>
+                  <pre className="bg-background p-3 rounded-lg overflow-x-auto text-xs">
+{`{
+  "network": "MTN",
+  "phone": "0241234567",
+  "volume_gb": 5,
+  "reference": "your-order-ref-123"
+}`}
+                  </pre>
+                  <p>Response:</p>
+                  <pre className="bg-background p-3 rounded-lg overflow-x-auto text-xs">
+{`{
+  "success": true,
+  "order_id": "ORD-1234",
+  "status": "processing"
+}`}
+                  </pre>
                 </div>
               </div>
             </div>
           </TabsContent>
         </Tabs>
 
-        {/* MTN provider change confirmation dialog */}
-        <AlertDialog open={!!pendingMtnChange} onOpenChange={open => { if (!open) setPendingMtnChange(null); }}>
+        {/* MTN Provider Switch Confirmation Dialog */}
+        <AlertDialog open={!!pendingMtnChange} onOpenChange={open => { if (!open && !savingMtn) setPendingMtnChange(null); }}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Confirm MTN provider change</AlertDialogTitle>
+              <AlertDialogTitle>Switch MTN Provider to {pendingMtnChange?.label}?</AlertDialogTitle>
               <AlertDialogDescription>
-                Are you sure you want to switch the active MTN provider? All new MTN orders will be routed through the selected provider. Existing orders will not be affected.
+                {pendingMtnChange?.provider === 'Manual'
+                  ? 'This turns OFF all MTN API delivery. New MTN orders will require manual dispatch by an administrator.'
+                  : `This activates ${pendingMtnChange?.label} and automatically turns off all other MTN providers. Only new orders are affected.`}
               </AlertDialogDescription>
             </AlertDialogHeader>
-            <p className="text-sm text-foreground">New mode: {pendingMtnChange?.label}</p>
             <AlertDialogFooter>
               <AlertDialogCancel disabled={savingMtn}>Cancel</AlertDialogCancel>
-              <AlertDialogAction disabled={savingMtn} onClick={e => { e.preventDefault(); void confirmMtnChange(); }}>
-                {savingMtn ? 'Saving…' : 'Confirm change'}
+              <AlertDialogAction disabled={savingMtn} onClick={confirmMtnChange}>
+                {savingMtn ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                Confirm Switch
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
