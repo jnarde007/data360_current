@@ -27,13 +27,13 @@ interface NetworkApiConfig {
 interface MtnManagement {
   portal02_api_enabled: boolean;
   iget_api_enabled: boolean;
-  powerconnect_api_enabled?: boolean;
-  powerconnect_product?: string;
+  powergh_api_enabled?: boolean;
+  powergh_service_tier?: string;
   delivery_mode: string;
   iget_bundle_type: string;
 }
 
-type PendingMtnChange = { provider: 'Portal-02' | 'iGet' | 'PowerConnect' | 'Manual'; label: string } | null;
+type PendingMtnChange = { provider: 'Portal-02' | 'iGet' | 'PowerGH' | 'Manual'; label: string } | null;
 
 export default function AdminApiPage() {
   const { user: authUser } = useAuth();
@@ -106,7 +106,8 @@ export default function AdminApiPage() {
       const raw = data as unknown as MtnManagement;
       setMtnMgmt(raw);
       if (raw?.iget_bundle_type) setMtnBundleType(raw.iget_bundle_type);
-      if (raw?.powerconnect_product) setPowerProduct(raw.powerconnect_product);
+      if (raw?.powergh_service_tier) setPowerghTier(raw.powergh_service_tier);
+      if (raw?.iget_bundle_type) setMtnBundleType(raw.iget_bundle_type);
     } catch {
       setMtnMgmt(null);
     }
@@ -257,12 +258,11 @@ export default function AdminApiPage() {
       ? 'Portal-02' 
       : mtnMgmt.iget_api_enabled 
       ? 'iGet' 
-      : mtnMgmt.powerconnect_api_enabled 
-      ? 'PowerConnect' 
+      : mtnMgmt.powergh_api_enabled ? 'PowerGH' 
       : 'Manual'
     : 'Manual';
 
-  const requestMtnToggle = (target: 'Portal-02' | 'iGet' | 'PowerConnect', turnOn: boolean) => {
+  const requestMtnToggle = (target: 'Portal-02' | 'iGet' | 'PowerGH', turnOn: boolean) => {
     if (!mtnMgmt) return;
     if (turnOn) {
       setPendingMtnChange({ provider: target, label: target });
@@ -278,7 +278,7 @@ export default function AdminApiPage() {
       const { data, error } = await supabase.rpc('admin_switch_mtn_provider', {
         p_provider: pendingMtnChange.provider,
         p_bundle_type: mtnBundleType,
-        p_product: powerProduct,
+        p_powergh_tier: powerghTier,
       });
       if (error) throw error;
       setMtnMgmt(data as unknown as MtnManagement);
@@ -444,7 +444,7 @@ export default function AdminApiPage() {
                 {renderToggleRow(
                   'API Delivery',
                   mtnMgmt?.iget_api_enabled
-                    ? 'Orders delivered automatically via iGet. Switching this ON turns Portal-02 & PowerConnect OFF.'
+                    ? 'Orders delivered automatically via iGet. Switching this ON turns Portal-02 & POWER GH TOP OFF.'
                     : 'OFF — new MTN orders are processed manually unless another provider is ON.',
                   mtnMgmt?.iget_api_enabled === true,
                   v => requestMtnToggle('iGet', v),
@@ -487,60 +487,69 @@ export default function AdminApiPage() {
               </Button>
             </div>
 
-            {/* Card 2 — MTN / PowerConnect */}
-            <div className="glass-card glow-border p-5 space-y-4" aria-label="MTN / PowerConnect provider configuration">
+            {/* Card 2 — MTN / POWER GH TOP */}
+            <div className="glass-card glow-border p-5 space-y-4" aria-label="MTN / POWER GH TOP provider configuration">
               <div className="flex items-center gap-3">
                 <Wifi className="w-5 h-5 text-primary" />
-                <h3 className="font-display font-semibold text-foreground text-lg">MTN / PowerConnect</h3>
+                <h3 className="font-display font-semibold text-foreground text-lg">MTN / POWER GH TOP</h3>
               </div>
 
               <div className="space-y-3">
                 {renderToggleRow(
                   'API Delivery',
-                  mtnMgmt?.powerconnect_api_enabled
-                    ? 'Orders delivered automatically via PowerConnect. Switching this ON turns Portal-02 & iGet OFF.'
-                    : 'OFF — new MTN orders are processed manually unless another provider is ON.',
-                  mtnMgmt?.powerconnect_api_enabled === true,
-                  v => requestMtnToggle('PowerConnect', v),
+                  mtnMgmt?.powergh_api_enabled
+                    ? 'Orders delivered automatically via POWER GH TOP API. Switching this ON turns Portal-02 and iGet OFF.'
+                    : 'OFF — new MTN orders are processed by another provider or manually.',
+                  mtnMgmt?.powergh_api_enabled === true,
+                  v => requestMtnToggle('PowerGH', v),
                   !mtnMgmt || savingMtn,
-                  'PowerConnect API delivery'
+                  'Power GH API delivery'
                 )}
               </div>
 
               <div>
                 <Label>Base URL</Label>
-                <Input value="https://powerconnectgh.com" readOnly className="mt-1 font-mono text-xs" />
-                <p className="text-[11px] text-muted-foreground mt-1">Official PowerConnectGH REST API endpoint.</p>
+                <Input value="https://www.powergh.top/api/v1" readOnly className="mt-1 font-mono text-xs" />
+                <p className="text-[11px] text-muted-foreground mt-1">Official Power GH Developer API endpoint.</p>
               </div>
 
               <div>
                 <Label>API Key</Label>
                 <div className="relative mt-1">
-                  <Input type={showPowerKey ? 'text' : 'password'} value="••••••••••••" readOnly
-                    className="font-mono text-xs pr-10" />
-                  <button type="button" onClick={() => setShowPowerKey(v => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                    {showPowerKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
+                  <Input type="password" value="••••••••••••••••••••" readOnly
+                    className="font-mono text-xs pr-10" aria-label="Power GH API Key" />
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-1">Uses backend secret <code className="bg-background px-1 py-0.5 rounded font-mono">POWERCONNECT_API_KEY</code>.</p>
+                <p className="text-[11px] text-muted-foreground mt-1">Configured securely in backend secrets as <code className="bg-background px-1 py-0.5 rounded font-mono">POWERGH_API_KEY</code>.</p>
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="power-product">Product Variant</Label>
-                <Select value={powerProduct} onValueChange={setPowerProduct}>
-                  <SelectTrigger id="power-product" className="w-[200px]"><SelectValue /></SelectTrigger>
+                <Label htmlFor="powergh-service-tier">MTN Service Tier</Label>
+                <Select value={powerghTier} onValueChange={setPowerghTier}>
+                  <SelectTrigger id="powergh-service-tier" className="w-[200px]"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="mtn2">mtn2 (Standard / Default)</SelectItem>
                     <SelectItem value="mtn1">mtn1</SelectItem>
+                    <SelectItem value="mtn2">mtn2</SelectItem>
+                    <SelectItem value="mtn3">mtn3</SelectItem>
+                    <SelectItem value="mtn4">mtn4</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-[11px] text-muted-foreground">Sent as the product field in the PowerConnect purchase payload.</p>
+                <p className="text-[11px] text-muted-foreground">Select which Power GH tier to use for MTN delivery. You can change this anytime based on price and supplier availability.</p>
               </div>
 
-              <Button onClick={() => void saveMtnBundleType()} disabled={!mtnMgmt || savingMtn} className="gap-2">
+              <div>
+                <Label>Webhook URL (for status callbacks)</Label>
+                <div className="flex gap-2 mt-1">
+                  <Input value={igetWebhookUrl} readOnly className="font-mono text-xs" />
+                  <Button type="button" variant="outline" size="sm" onClick={() => copyToClipboard(igetWebhookUrl)}>
+                    {copied ? 'Copied' : 'Copy'}
+                  </Button>
+                </div>
+                <p className="text-[11px] text-muted-foreground mt-1">Paste this in your Power GH Dashboard &gt; Developer tab under Webhooks.</p>
+              </div>
+
+              <Button onClick={() => void savePowerghTier()} disabled={!mtnMgmt || savingMtn || powerghTier === mtnMgmt?.powergh_service_tier} className="gap-2">
                 {savingMtn && <Loader2 className="w-4 h-4 animate-spin" />}
-                Save PowerConnect Config
+                Save Power GH Tier
               </Button>
             </div>
 
@@ -556,7 +565,7 @@ export default function AdminApiPage() {
                   {renderToggleRow(
                     'API Delivery',
                     mtnMgmt?.portal02_api_enabled
-                      ? 'Orders delivered automatically via Portal-02. Switching this ON turns iGet & PowerConnect OFF.'
+                      ? 'Orders delivered automatically via Portal-02. Switching this ON turns iGet & POWER GH TOP OFF.'
                       : 'OFF — new MTN orders are processed manually unless another provider is ON.',
                     mtnMgmt?.portal02_api_enabled === true,
                     v => requestMtnToggle('Portal-02', v),
