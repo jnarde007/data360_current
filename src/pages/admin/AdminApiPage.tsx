@@ -48,12 +48,10 @@ export default function AdminApiPage() {
   // MTN multi-provider state (Portal-02, iGet, PowerConnect are mutually exclusive in the backend)
   const [mtnMgmt, setMtnMgmt] = useState<MtnManagement | null>(null);
   const [mtnBundleType, setMtnBundleType] = useState('mtnup2u');
-  const [powerProduct, setPowerProduct] = useState('mtn2');
   const [savingMtn, setSavingMtn] = useState(false);
   const [pendingMtnChange, setPendingMtnChange] = useState<PendingMtnChange>(null);
   const [powerghTier, setPowerghTier] = useState('mtn1');
   const [showIgetKey, setShowIgetKey] = useState(false);
-  const [showPowerKey, setShowPowerKey] = useState(false);
 
   // SMS settings
   const [smsSettings, setSmsSettings] = useState({ sms_api_base_url: '', sms_app_id: '', sms_app_secret: '', sms_sender_id: '', sms_callback_url: '' });
@@ -284,7 +282,7 @@ export default function AdminApiPage() {
       setMtnMgmt(data as unknown as MtnManagement);
       toast({ title: 'MTN delivery mode updated', description: 'Only new orders are affected. Existing orders keep their original provider.', variant: 'success' });
     } catch (error) {
-      toast({ title: 'Change not saved', description: error instanceof Error ? error.message : 'Please refresh and try again.', variant: 'destructive' });
+      toast({ title: 'Change not saved', description: (error as any)?.message || (error instanceof Error ? error.message : 'Please refresh and try again.'), variant: 'destructive' });
     } finally { 
       setSavingMtn(false); 
       setPendingMtnChange(null); 
@@ -316,7 +314,7 @@ export default function AdminApiPage() {
       const { data, error } = await supabase.rpc('admin_switch_mtn_provider', {
         p_provider: currentMtnProvider,
         p_bundle_type: mtnBundleType,
-        p_product: powerProduct,
+        p_powergh_tier: powerghTier,
       });
       if (error) throw error;
       setMtnMgmt(data as unknown as MtnManagement);
