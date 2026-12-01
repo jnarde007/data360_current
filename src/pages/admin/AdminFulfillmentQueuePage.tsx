@@ -4,6 +4,7 @@ import { AdminLayout } from '@/components/AdminLayout';
 import { StatusBadge } from '@/components/StatusBadge';
 import { OrderInspector } from '@/components/admin/OrderInspector';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { formatGHS } from '@/lib/mock-data';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -157,6 +158,9 @@ export default function AdminFulfillmentQueuePage() {
   const [fulfillmentFilter, setFulfillmentFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [inspectOrderId, setInspectOrderId] = useState<string | null>(null);
+  const [sendTargetOrder, setSendTargetOrder] = useState<QueueOrder | null>(null);
+  const [chosenProvider, setChosenProvider] = useState<'PowerGH' | 'iGet' | 'PowerConnect' | 'Portal-02'>('PowerGH');
+  const [sendingChoice, setSendingChoice] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkRunning, setBulkRunning] = useState(false);
   const [confirmBulkOpen, setConfirmBulkOpen] = useState(false);
@@ -238,32 +242,38 @@ export default function AdminFulfillmentQueuePage() {
     }
   };
 
-  const sendToApi = async (id: string) => {
+  const executeSend = async (id: string, targetProvider?: string) => {
     const order = orders.find(o => o.id === id);
-    toast({ title: 'Sending to API…', description: `Submitting ${order?.short_id || 'order'} to provider` });
+    toast({ title: 'Sending to API…', description: `Submitting ${order?.short_id || 'order'} to ${targetProvider || 'provider'}` });
     try {
-      // Reset to a claimable status so deliver-order can pick it up
       if (order && order.status !== 'pending' && order.status !== 'pending_confirmation') {
         await supabase.from('orders').update({ status: 'pending' }).eq('id', id);
       }
-      const { data, error } = await supabase.functions.invoke('deliver-order', { body: { order_id: id, admin_send: true } });
+      const { data, error } = await supabase.functions.invoke('deliver-order', {
+        body: { order_id: id, admin_send: true, target_provider: targetProvider }
+      });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
       if (data?.mode === 'manual') {
-        toast({
-          title: 'API not enabled',
-          description: `${order?.network} API is currently disabled — order stayed manual.`,
-          variant: 'destructive',
-        });
+        toast({ title: 'Order stayed manual', description: data?.message || 'API disabled', variant: 'destructive' });
       } else if (data?.success === false) {
         toast({ title: 'Provider rejected', description: data?.error || 'API error', variant: 'destructive' });
       } else {
-        toast({ title: 'Sent to API', description: `Provider: ${data?.provider || 'OK'}`, variant: 'success' });
+        toast({ title: 'Sent to API', description: `Delivered via ${data?.provider || targetProvider || 'API'}`, variant: 'success' });
       }
       loadOrders();
     } catch (err: any) {
       toast({ title: 'Send to API failed', description: err?.message, variant: 'destructive' });
     }
+  };
+
+  const sendToApi = async (id: string) => {
+    const order = orders.find(o => o.id === id);
+    if (order?.network === 'MTN') {
+      setSendTargetOrder(order);
+      return;
+    }
+    await executeSend(id);
   };
 
   const toggleSelect = (id: string) => {
@@ -413,7 +423,65 @@ export default function AdminFulfillmentQueuePage() {
         <div className="flex items-center justify-center py-20">
           <Loader2 className="w-6 h-6 animate-spin text-primary" />
         </div>
-      </AdminLayout>
+        {/* Dialog: Send MTN Order to Specific Provider */}
+      <Dialog open={!!sendTargetOrder} onOpenChange={(open) => { if (!open) setSendTargetOrder(null); }}>
+        <DialogContent className="rounded-2xl max-w-md">
+          <DialogHeader>
+            <DialogTitle>Send MTN Order to API</DialogTitle>
+            <DialogDescription>
+              Choose which API provider should fulfill order <span className="font-semibold text-foreground">{sendTargetOrder?.short_id}</span> ({sendTargetOrder?.bundle_size} to {sendTargetOrder?.recipient_phone}):
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2.5 py-3">
+            {[
+              { id: 'PowerGH', name: 'POWER GH TOP', desc: 'Automated delivery via Power GH Developer API' },
+              { id: 'iGet', name: 'iGet API', desc: 'Direct bundle delivery via iGet' },
+              { id: 'PowerConnect', name: 'PowerConnect', desc: 'Alternative MTN REST provider' },
+              { id: 'Portal-02', name: 'Portal-02', desc: 'Official Portal-02 endpoint' },
+            ].map(p => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setChosenProvider(p.id as any)}
+                className={`w-full text-left p-3 rounded-xl border transition-all flex items-start gap-3 ${
+                  chosenProvider === p.id
+                    ? 'border-primary bg-primary/10 ring-1 ring-primary'
+                    : 'border-border bg-card/60 hover:bg-muted/50'
+                }`}
+              >
+                <div className={`w-4 h-4 rounded-full mt-0.5 border flex items-center justify-center ${chosenProvider === p.id ? 'border-primary bg-primary' : 'border-muted-foreground'}`}>
+                  {chosenProvider === p.id && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-sm text-foreground">{p.name}</div>
+                  <div className="text-xs text-muted-foreground">{p.desc}</div>
+                </div>
+              </button>
+            ))}
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button variant="outline" disabled={sendingChoice} onClick={() => setSendTargetOrder(null)}>Cancel</Button>
+            <Button
+              disabled={sendingChoice}
+              onClick={async () => {
+                if (!sendTargetOrder) return;
+                setSendingChoice(true);
+                const orderId = sendTargetOrder.id;
+                const prov = chosenProvider;
+                setSendTargetOrder(null);
+                await executeSend(orderId, prov);
+                setSendingChoice(false);
+              }}
+            >
+              {sendingChoice ? 'Submitting…' : `Send to ${chosenProvider === 'PowerGH' ? 'POWER GH TOP' : chosenProvider}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+    </AdminLayout>
     );
   }
 

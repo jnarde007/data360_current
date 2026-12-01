@@ -175,7 +175,7 @@ Deno.serve(async (req) => {
     // Admin "Send to API" on an MTN order pinned to Manual (created while both
     // MTN API toggles were OFF): re-pin to the currently enabled provider.
     // Only for never-submitted orders; the DB trigger enforces the same rule.
-    if (order.network === 'MTN' && order.provider_name === 'Manual' && reqBody?.admin_send === true) {
+    if (order.network === 'MTN' && (order.provider_name === 'Manual' || reqBody?.target_provider) && reqBody?.admin_send === true) {
       const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
       const { data: authData } = token ? await supabase.auth.getUser(token) : { data: { user: null } };
       const uid = authData?.user?.id;
@@ -183,25 +183,36 @@ Deno.serve(async (req) => {
         ? await supabase.from('admin_users').select('id').eq('auth_user_id', uid).eq('status', 'active').maybeSingle()
         : { data: null };
       const { data: mtnSettings } = await supabase.from('mtn_provider_settings').select('*').eq('singleton', true).maybeSingle();
-      const active = mtnSettings?.portal02_api_enabled ? 'Portal-02' : mtnSettings?.iget_api_enabled ? 'iGet' : mtnSettings?.powergh_api_enabled ? 'PowerGH' : null;
+      
+      const requestedProvider = reqBody?.target_provider;
+      const validTarget = requestedProvider && ['Portal-02', 'iGet', 'PowerGH', 'PowerConnect'].includes(requestedProvider);
+      const active = validTarget 
+        ? requestedProvider 
+        : (mtnSettings?.portal02_api_enabled ? 'Portal-02' 
+           : mtnSettings?.iget_api_enabled ? 'iGet' 
+           : mtnSettings?.powergh_api_enabled ? 'PowerGH' 
+           : mtnSettings?.powerconnect_api_enabled ? 'PowerConnect' 
+           : null);
+
       if (adminRow && active && !mustHoldMtnSubmission(order)) {
-        const bundleType = active === 'iGet' ? (mtnSettings?.iget_bundle_type || 'mtnup2u') : active === 'PowerGH' ? (mtnSettings?.powergh_service_tier || 'mtn1') : null;
+        let bundleType = null;
+        if (active === 'iGet') bundleType = mtnSettings?.iget_bundle_type || 'mtnup2u';
+        else if (active === 'PowerGH') bundleType = mtnSettings?.powergh_service_tier || 'mtn1';
+        else if (active === 'PowerConnect') bundleType = mtnSettings?.powerconnect_product || 'mtn2';
+
         const { error: repinErr } = await supabase.from('orders')
-          .update({ provider_name: active, provider_bundle_type: bundleType })
-          .eq('id', order_id).eq('provider_name', 'Manual');
+          .update({ provider_name: active, provider_bundle_type: bundleType, provider_routing_version: 1 })
+          .eq('id', order_id);
         if (!repinErr) {
           order.provider_name = active;
           order.provider_bundle_type = bundleType;
+          order.provider_routing_version = 1;
           console.log(JSON.stringify({ event: 'mtn_manual_repinned', order_id, short_id: order.short_id, provider: active, admin_id: adminRow.id }));
-        } else {
-          console.error('mtn repin failed', repinErr.message);
         }
       }
     }
 
-    const mtnPinnedApi = order.network === 'MTN'
-      && (order.provider_name === 'iGet' || order.provider_name === 'Portal-02' || order.provider_name === 'PowerGH')
-      && !!order.provider_routing_version;
+    const mtnPinnedApi = order.network === 'MTN' && ['iGet', 'Portal-02', 'PowerGH', 'PowerConnect'].includes(order.provider_name) && !!order.provider_routing_version;
     const mtnPinnedManual = order.network === 'MTN' && order.provider_name === 'Manual';
     const apiDisabled = !config || mtnPinnedManual || (!mtnPinnedApi && !config.enabled);
     const networkUnavailable = !!config && config.available_for_purchase === false;

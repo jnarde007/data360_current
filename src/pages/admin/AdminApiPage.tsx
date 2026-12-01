@@ -27,13 +27,15 @@ interface NetworkApiConfig {
 interface MtnManagement {
   portal02_api_enabled: boolean;
   iget_api_enabled: boolean;
-  powergh_api_enabled?: boolean;
-  powergh_service_tier?: string;
+  powergh_api_enabled: boolean;
+  powerconnect_api_enabled: boolean;
   delivery_mode: string;
   iget_bundle_type: string;
+  powergh_service_tier: string;
+  powerconnect_product: string;
 }
 
-type PendingMtnChange = { provider: 'Portal-02' | 'iGet' | 'PowerGH' | 'Manual'; label: string } | null;
+type PendingMtnChange = { provider: 'Portal-02' | 'iGet' | 'PowerGH' | 'PowerConnect' | 'Manual'; label: string } | null; label: string } | null;
 
 export default function AdminApiPage() {
   const { user: authUser } = useAuth();
@@ -79,6 +81,20 @@ export default function AdminApiPage() {
     loadPaystackSettings();
     loadAutoRefundSettings();
   }, []);
+
+  const updateMtnOption = async (updates: { p_bundle_type?: string; p_powergh_tier?: string; p_powerconnect_product?: string }) => {
+    try {
+      const { data, error } = await supabase.rpc('admin_switch_mtn_provider', {
+        p_provider: pendingMtnChange.provider,
+        p_bundle_type: mtnBundleType,
+        p_powergh_tier: powerghTier,
+        p_powerconnect_product: powerconnectProduct,
+        p_expected_provider: currentMtnProvider,
+      } as any);
+    } catch (err: any) {
+      toast({ title: 'Update failed', description: err?.message, variant: 'destructive' });
+    }
+  };
 
   const loadConfigs = async () => {
     const { data } = await supabase.from('network_api_configs').select('*').order('network');
@@ -260,7 +276,7 @@ export default function AdminApiPage() {
       : 'Manual'
     : 'Manual';
 
-  const requestMtnToggle = (target: 'Portal-02' | 'iGet' | 'PowerGH', turnOn: boolean) => {
+  const requestMtnToggle = (target: 'Portal-02' | 'iGet' | 'PowerGH' | 'PowerConnect', turnOn: boolean) => {
     if (!mtnMgmt) return;
     if (turnOn) {
       setPendingMtnChange({ provider: target, label: target });
@@ -431,58 +447,50 @@ export default function AdminApiPage() {
               </div>
             )}
 
+            {/* MTN Multi-Provider Grid (4 APIs, 1 Active at a time) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Card 1 — MTN / iGet */}
             <div className="glass-card glow-border p-5 space-y-4" aria-label="MTN / iGet provider configuration">
               <div className="flex items-center gap-3">
                 <Wifi className="w-5 h-5 text-primary" />
                 <h3 className="font-display font-semibold text-foreground text-lg">MTN / iGet</h3>
               </div>
-
               <div className="space-y-3">
                 {renderToggleRow(
                   'API Delivery',
                   mtnMgmt?.iget_api_enabled
-                    ? 'Orders delivered automatically via iGet. Switching this ON turns Portal-02 & POWER GH TOP OFF.'
-                    : 'OFF — new MTN orders are processed manually unless another provider is ON.',
+                    ? 'Orders delivered automatically via iGet. Switching this ON turns all other MTN APIs OFF.'
+                    : 'OFF — new MTN orders are processed by another provider or manually.',
                   mtnMgmt?.iget_api_enabled === true,
                   v => requestMtnToggle('iGet', v),
                   !mtnMgmt || savingMtn,
                   'iGet API delivery'
                 )}
               </div>
-
               <div>
                 <Label>Base URL</Label>
                 <Input value={igetBaseUrl} readOnly className="mt-1 font-mono text-xs" />
               </div>
-
-              <div>
-                <Label>API Key</Label>
-                <div className="relative mt-1">
-                  <Input type={showIgetKey ? 'text' : 'password'} value="••••••••••••" readOnly
-                    className="font-mono text-xs pr-10" />
-                  <button type="button" onClick={() => setShowIgetKey(v => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                    {showIgetKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-                <p className="text-[11px] text-muted-foreground mt-1">Uses backend secret <code className="bg-background px-1 py-0.5 rounded font-mono">IGET_API_KEY</code>.</p>
-              </div>
-
               <div className="space-y-1.5">
-                <Label htmlFor="mtn-bundle-type">Bundle Type (iGet)</Label>
-                <Select value={mtnBundleType} onValueChange={setMtnBundleType}>
-                  <SelectTrigger id="mtn-bundle-type" className="w-[200px]"><SelectValue /></SelectTrigger>
+                <Label htmlFor="iget-bundle-type">Bundle Type (Auto-saves on change)</Label>
+                <Select value={mtnBundleType} onValueChange={(val) => { setMtnBundleType(val); void updateMtnOption({ p_bundle_type: val }); }}>
+                  <SelectTrigger id="iget-bundle-type" className="w-[200px]"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {['mtnup2u', 'mtn-justforu', 'mtn-fibre'].map(type => <SelectItem key={type} value={type}>{type}</SelectItem>)}
+                    <SelectItem value="mtnup2u">mtnup2u (Default)</SelectItem>
+                    <SelectItem value="mtn-justforu">mtn-justforu</SelectItem>
+                    <SelectItem value="mtn-fibre">mtn-fibre</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-
-              <Button onClick={() => void saveMtnBundleType()} disabled={!mtnMgmt || savingMtn} className="gap-2">
-                {savingMtn && <Loader2 className="w-4 h-4 animate-spin" />}
-                Save MTN iGet Config
-              </Button>
+              <div>
+                <Label>Webhook URL</Label>
+                <div className="flex gap-2 mt-1">
+                  <Input value={igetWebhookUrl} readOnly className="font-mono text-xs" />
+                  <Button type="button" variant="outline" size="sm" onClick={() => copyToClipboard(igetWebhookUrl)}>
+                    {copied ? 'Copied' : 'Copy'}
+                  </Button>
+                </div>
+              </div>
             </div>
 
             {/* Card 2 — MTN / POWER GH TOP */}
@@ -491,12 +499,11 @@ export default function AdminApiPage() {
                 <Wifi className="w-5 h-5 text-primary" />
                 <h3 className="font-display font-semibold text-foreground text-lg">MTN / POWER GH TOP</h3>
               </div>
-
               <div className="space-y-3">
                 {renderToggleRow(
                   'API Delivery',
                   mtnMgmt?.powergh_api_enabled
-                    ? 'Orders delivered automatically via POWER GH TOP API. Switching this ON turns Portal-02 and iGet OFF.'
+                    ? 'Orders delivered automatically via POWER GH TOP API. Switching this ON turns all other MTN APIs OFF.'
                     : 'OFF — new MTN orders are processed by another provider or manually.',
                   mtnMgmt?.powergh_api_enabled === true,
                   v => requestMtnToggle('PowerGH', v),
@@ -504,26 +511,14 @@ export default function AdminApiPage() {
                   'Power GH API delivery'
                 )}
               </div>
-
               <div>
                 <Label>Base URL</Label>
                 <Input value="https://www.powergh.top/api/v1" readOnly className="mt-1 font-mono text-xs" />
-                <p className="text-[11px] text-muted-foreground mt-1">Official Power GH Developer API endpoint.</p>
               </div>
-
-              <div>
-                <Label>API Key</Label>
-                <div className="relative mt-1">
-                  <Input type="password" value="••••••••••••••••••••" readOnly
-                    className="font-mono text-xs pr-10" aria-label="Power GH API Key" />
-                </div>
-                <p className="text-[11px] text-muted-foreground mt-1">Configured securely in backend secrets as <code className="bg-background px-1 py-0.5 rounded font-mono">POWERGH_API_KEY</code>.</p>
-              </div>
-
               <div className="space-y-1.5">
-                <Label htmlFor="powergh-service-tier">MTN Service Tier</Label>
-                <Select value={powerghTier} onValueChange={setPowerghTier}>
-                  <SelectTrigger id="powergh-service-tier" className="w-[200px]"><SelectValue /></SelectTrigger>
+                <Label htmlFor="powergh-tier">Service Tier (Auto-saves on change)</Label>
+                <Select value={powerghTier} onValueChange={(val) => { setPowerghTier(val); void updateMtnOption({ p_powergh_tier: val }); }}>
+                  <SelectTrigger id="powergh-tier" className="w-[200px]"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="mtn1">mtn1</SelectItem>
                     <SelectItem value="mtn2">mtn2</SelectItem>
@@ -531,95 +526,77 @@ export default function AdminApiPage() {
                     <SelectItem value="mtn4">mtn4</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-[11px] text-muted-foreground">Select which Power GH tier to use for MTN delivery. You can change this anytime based on price and supplier availability.</p>
               </div>
-
               <div>
-                <Label>Webhook URL (for status callbacks)</Label>
+                <Label>Webhook URL</Label>
                 <div className="flex gap-2 mt-1">
                   <Input value={igetWebhookUrl} readOnly className="font-mono text-xs" />
                   <Button type="button" variant="outline" size="sm" onClick={() => copyToClipboard(igetWebhookUrl)}>
                     {copied ? 'Copied' : 'Copy'}
                   </Button>
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-1">Paste this in your Power GH Dashboard &gt; Developer tab under Webhooks.</p>
               </div>
-
-              <Button onClick={() => void savePowerghTier()} disabled={!mtnMgmt || savingMtn || powerghTier === mtnMgmt?.powergh_service_tier} className="gap-2">
-                {savingMtn && <Loader2 className="w-4 h-4 animate-spin" />}
-                Save Power GH Tier
-              </Button>
             </div>
 
-            {/* Card 3 — MTN / Portal-02 */}
-            {mtnConfig && (
-              <div className="glass-card glow-border p-5 space-y-4" aria-label="MTN / Portal-02 provider configuration">
-                <div className="flex items-center gap-3">
-                  <Wifi className="w-5 h-5 text-primary" />
-                  <h3 className="font-display font-semibold text-foreground text-lg">MTN / Portal-02</h3>
-                </div>
-
-                <div className="space-y-3">
-                  {renderToggleRow(
-                    'API Delivery',
-                    mtnMgmt?.portal02_api_enabled
-                      ? 'Orders delivered automatically via Portal-02. Switching this ON turns iGet & POWER GH TOP OFF.'
-                      : 'OFF — new MTN orders are processed manually unless another provider is ON.',
-                    mtnMgmt?.portal02_api_enabled === true,
-                    v => requestMtnToggle('Portal-02', v),
-                    !mtnMgmt || savingMtn,
-                    'Portal-02 API delivery'
-                  )}
-                </div>
-
-                <div>
-                  <Label>Base URL</Label>
-                  <Input placeholder="https://api.supplier.com/v1" value={mtnConfig.api_base_url}
-                    onChange={e => updateConfig(mtnConfig.id, 'api_base_url', e.target.value)} className="mt-1 font-mono text-xs" />
-                </div>
-
-                {renderKeyField(mtnConfig.id, 'API Key', mtnConfig.api_key, v => updateConfig(mtnConfig.id, 'api_key', v), 'Enter API key')}
-                {renderKeyField(`${mtnConfig.id}_secret`, 'API Secret', mtnConfig.api_secret, v => updateConfig(mtnConfig.id, 'api_secret', v), 'Enter API secret', true)}
-
-                <div>
-                  <Label>Provider Name</Label>
-                  <Input value="Portal-02" readOnly className="mt-1 font-mono text-xs" />
-                </div>
-
-                <Button onClick={() => saveConfig(mtnConfig.id)} disabled={saving === mtnConfig.id} className="gap-2">
-                  {saving === mtnConfig.id && <Loader2 className="w-4 h-4 animate-spin" />}
-                  Save Portal-02 Config
-                </Button>
+            {/* Card 3 — MTN / PowerConnect */}
+            <div className="glass-card glow-border p-5 space-y-4" aria-label="MTN / PowerConnect provider configuration">
+              <div className="flex items-center gap-3">
+                <Wifi className="w-5 h-5 text-primary" />
+                <h3 className="font-display font-semibold text-foreground text-lg">MTN / PowerConnect</h3>
               </div>
-            )}
-
-            {/* Telecel & AirtelTigo Cards */}
-            {configs.filter(c => c.network !== 'MTN').map(config => (
-              <div key={config.id} className="glass-card glow-border p-5 space-y-4">
-                <div className="flex items-center gap-3">
-                  <Wifi className="w-5 h-5 text-primary" />
-                  <h3 className="font-display font-semibold text-foreground text-lg">{config.network}</h3>
-                </div>
-
-                <div className="space-y-3">
-                  {renderToggleRow('Available for Purchase', `Allow customers to buy ${config.network} data`, config.available_for_purchase, v => autoSaveToggle(config.id, 'available_for_purchase', v))}
-                  {renderToggleRow('API Delivery', `Deliver ${config.network} orders automatically via API`, config.enabled, v => autoSaveToggle(config.id, 'enabled', v))}
-                </div>
-
-                <div>
-                  <Label>Base URL</Label>
-                  <Input value={config.api_base_url} onChange={e => updateConfig(config.id, 'api_base_url', e.target.value)} className="mt-1 font-mono text-xs" />
-                </div>
-
-                {renderKeyField(config.id, 'API Key', config.api_key, v => updateConfig(config.id, 'api_key', v), 'Enter API key')}
-
-                <Button onClick={() => saveConfig(config.id)} disabled={saving === config.id} className="gap-2">
-                  {saving === config.id && <Loader2 className="w-4 h-4 animate-spin" />}
-                  Save {config.network} Config
-                </Button>
+              <div className="space-y-3">
+                {renderToggleRow(
+                  'API Delivery',
+                  mtnMgmt?.powerconnect_api_enabled
+                    ? 'Orders delivered automatically via PowerConnect API. Switching this ON turns all other MTN APIs OFF.'
+                    : 'OFF — new MTN orders are processed by another provider or manually.',
+                  mtnMgmt?.powerconnect_api_enabled === true,
+                  v => requestMtnToggle('PowerConnect', v),
+                  !mtnMgmt || savingMtn,
+                  'PowerConnect API delivery'
+                )}
               </div>
-            ))}
-          </TabsContent>
+              <div>
+                <Label>Base URL</Label>
+                <Input value="https://powerconnectgh.com" readOnly className="mt-1 font-mono text-xs" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="powerconnect-product">Product (Auto-saves on change)</Label>
+                <Select value={powerconnectProduct} onValueChange={(val) => { setPowerconnectProduct(val); void updateMtnOption({ p_powerconnect_product: val }); }}>
+                  <SelectTrigger id="powerconnect-product" className="w-[200px]"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="mtn2">mtn2 (Standard / Default)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* Card 4 — MTN / Portal-02 */}
+            <div className="glass-card glow-border p-5 space-y-4" aria-label="MTN / Portal-02 provider configuration">
+              <div className="flex items-center gap-3">
+                <Wifi className="w-5 h-5 text-primary" />
+                <h3 className="font-display font-semibold text-foreground text-lg">MTN / Portal-02</h3>
+              </div>
+              <div className="space-y-3">
+                {renderToggleRow(
+                  'API Delivery',
+                  mtnMgmt?.portal02_api_enabled
+                    ? 'Orders delivered automatically via Portal-02. Switching this ON turns all other MTN APIs OFF.'
+                    : 'OFF — new MTN orders are processed by another provider or manually.',
+                  mtnMgmt?.portal02_api_enabled === true,
+                  v => requestMtnToggle('Portal-02', v),
+                  !mtnMgmt || savingMtn,
+                  'Portal-02 API delivery'
+                )}
+              </div>
+              <div>
+                <Label>Base URL</Label>
+                <Input value={configs.find(c => c.network === 'MTN')?.api_base_url || 'https://02portal.xyz/api'} readOnly className="mt-1 font-mono text-xs" />
+              </div>
+            </div>
+          </div>
+
+        </TabsContent>
 
           {/* SMS TAB */}
           <TabsContent value="sms" className="space-y-4">
