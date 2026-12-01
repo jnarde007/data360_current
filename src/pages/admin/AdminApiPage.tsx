@@ -35,7 +35,7 @@ interface MtnManagement {
   powerconnect_product: string;
 }
 
-type PendingMtnChange = { provider: 'Portal-02' | 'iGet' | 'PowerGH' | 'PowerConnect' | 'Manual'; label: string } | null; label: string } | null;
+type PendingMtnChange = { provider: 'Portal-02' | 'iGet' | 'PowerGH' | 'PowerConnect' | 'Manual'; label: string } | null;
 
 export default function AdminApiPage() {
   const { user: authUser } = useAuth();
