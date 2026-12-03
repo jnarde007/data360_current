@@ -1,10 +1,24 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.98.0";
+﻿import { createClient } from "https://esm.sh/@supabase/supabase-js@2.98.0";
 import { resolveIgetConfig } from "../_shared/iget-config.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+};
+
+const STATUS_MAP: Record<string, string> = {
+  completed: "delivered",
+  delivered: "delivered",
+  success: "delivered",
+  successful: "delivered",
+  failed: "failed",
+  cancelled: "failed",
+  rejected: "failed",
+  processing: "processing",
+  in_progress: "processing",
+  pending: "pending",
+  queued: "pending",
 };
 
 Deno.serve(async (req) => {
@@ -17,13 +31,12 @@ Deno.serve(async (req) => {
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
   try {
-    // Find all iGet orders that are still pending or processing
+    // Find all iGet orders still pending or processing
     const { data: orders, error } = await supabase
       .from("orders")
       .select("id, short_id, network, status, provider_name, provider_reference, provider_order_id, customer_id, bundle_size, total_amount, recipient_phone, buyer_phone")
       .eq("provider_name", "iGet")
       .in("status", ["pending", "processing"])
-      .not("provider_reference", "eq", "")
       .limit(50);
 
     if (error) throw error;
@@ -34,7 +47,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Fetch iGet API configs for all networks that use iGet
+    // Fetch configs for iGet networks
     const igetNetworks = [...new Set(orders.map((o) => o.network))];
     const { data: configs } = await supabase
       .from("network_api_configs")
@@ -54,11 +67,11 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Determine poll source
     let pollSource = "cron";
-    try { const body = await req.clone().json(); if (body?.time === "fast-poll") pollSource = "fast-poll"; } catch (_) {}
-
-    console.log(JSON.stringify({ event: "iget_poll_start", source: pollSource, order_count: orders.length, networks: igetNetworks, timestamp: new Date().toISOString() }));
+    try {
+      const body = await req.clone().json();
+      if (body?.time === "fast-poll") pollSource = "fast-poll";
+    } catch (_) {}
 
     let updated = 0;
     let checked = 0;
@@ -69,12 +82,18 @@ Deno.serve(async (req) => {
       try {
         const config = configMap[order.network];
         if (!config) {
-          results.push({ short_id: order.short_id, ref: order.provider_reference, error: `No config for network ${order.network}` });
+          results.push({ short_id: order.short_id, error: `No config for network ${order.network}` });
           continue;
         }
-        const ref = order.provider_reference;
-        const statusUrl = `${config.api_base_url}/api/developer/orders/reference/${ref}`;
 
+        // Use provider_reference or fallback to short_id
+        const ref = order.provider_reference || order.short_id;
+        if (!ref) {
+          results.push({ short_id: order.short_id, error: "Missing order reference" });
+          continue;
+        }
+
+        const statusUrl = `${config.api_base_url}/api/developer/orders/reference/${encodeURIComponent(ref)}`;
         const res = await fetch(statusUrl, {
           method: "GET",
           headers: { "X-API-Key": config.api_key },
@@ -88,95 +107,96 @@ Deno.serve(async (req) => {
         }
 
         const data = await res.json();
-        const igetOrder = data?.data?.order;
-
+        const igetOrder = data?.data?.order || data?.data;
         if (!igetOrder) {
           results.push({ short_id: order.short_id, ref, error: "No order data in response" });
           continue;
         }
 
-        const igetStatus = igetOrder.status;
+        // Normalise status string safely (lowercase, trim)
+        const rawStatus = String(igetOrder.status || "").toLowerCase().trim();
+        const targetStatus = STATUS_MAP[rawStatus] || null;
         const currentLocalStatus = order.status;
 
-        console.log(JSON.stringify({ event: "iget_poll_check", source: pollSource, short_id: order.short_id, order_id: order.id, network: order.network, ref, local_status: currentLocalStatus, provider_status: igetStatus, timestamp: new Date().toISOString() }));
+        console.log(JSON.stringify({
+          event: "iget_poll_check",
+          short_id: order.short_id,
+          network: order.network,
+          ref,
+          raw_provider_status: rawStatus,
+          mapped_target_status: targetStatus,
+          current_local_status: currentLocalStatus,
+        }));
 
-        if (igetStatus === "completed") {
-          const t0 = Date.now();
-          // Mark as delivered
-          await supabase
+        if (targetStatus === "delivered" && currentLocalStatus !== "delivered") {
+          const { error: updateErr } = await supabase
             .from("orders")
             .update({
               status: "delivered",
               provider_response: data.data,
             })
             .eq("id", order.id);
-          const dbMs = Date.now() - t0;
 
-          updated++;
-          results.push({ short_id: order.short_id, ref, status: "delivered" });
-          console.log(JSON.stringify({ event: "iget_status_transition", short_id: order.short_id, order_id: order.id, network: order.network, ref, from: currentLocalStatus, to: "delivered", db_update_ms: dbMs, source: pollSource, timestamp: new Date().toISOString() }));
+          if (updateErr) {
+            console.error(`Failed to mark ${order.short_id} delivered:`, updateErr);
+            results.push({ short_id: order.short_id, ref, error: updateErr.message });
+          } else {
+            updated++;
+            results.push({ short_id: order.short_id, ref, status: "delivered" });
 
-          // Trigger delivery email
-          try {
-            await fetch(`${supabaseUrl}/functions/v1/send-transactional-email`, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${supabaseServiceKey}`,
-              },
-              body: JSON.stringify({
-                template: "order-delivered",
-                customer_id: order.customer_id,
-                data: {
-                  short_id: order.short_id,
-                  recipient_phone: order.recipient_phone,
-                  network: order.network,
-                  bundle_size: order.bundle_size,
-                  total_amount: order.total_amount,
+            // Trigger delivery email
+            try {
+              await fetch(`${supabaseUrl}/functions/v1/send-transactional-email`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${supabaseServiceKey}`,
                 },
-              }),
-            });
-          } catch (emailErr) {
-            console.error(`Failed to send delivery email for ${order.short_id}:`, emailErr);
+                body: JSON.stringify({
+                  template: "order-delivered",
+                  customer_id: order.customer_id,
+                  data: {
+                    short_id: order.short_id,
+                    recipient_phone: order.recipient_phone,
+                    network: order.network,
+                    bundle_size: order.bundle_size,
+                    total_amount: order.total_amount,
+                  },
+                }),
+              });
+            } catch (_) {}
           }
-
-          // Delivered SMS removed — business decision: no SMS on delivery
-
-        } else if (igetStatus === "failed") {
-          const t0 = Date.now();
-          // Mark as failed with reason
-          await supabase
+        } else if (targetStatus === "failed" && currentLocalStatus !== "failed") {
+          const reason = igetOrder.failureReason || igetOrder.reason || "Provider reported failure";
+          const { error: updateErr } = await supabase
             .from("orders")
             .update({
               status: "failed",
-              provider_response: {
-                ...data.data,
-                failure_reason: igetOrder.failureReason || "Unknown failure",
-              },
+              provider_response: { ...data.data, failure_reason: reason },
             })
             .eq("id", order.id);
-          const dbMs = Date.now() - t0;
 
-          updated++;
-          results.push({ short_id: order.short_id, ref, status: "failed", reason: igetOrder.failureReason });
-          console.log(JSON.stringify({ event: "iget_status_transition", short_id: order.short_id, order_id: order.id, network: order.network, ref, from: currentLocalStatus, to: "failed", reason: igetOrder.failureReason || "Unknown", db_update_ms: dbMs, source: pollSource, timestamp: new Date().toISOString() }));
-
-        } else if (igetStatus === "processing" && currentLocalStatus === "pending") {
-          // Provider moved to processing — update local status to match
-          await supabase
+          if (updateErr) {
+            console.error(`Failed to mark ${order.short_id} failed:`, updateErr);
+            results.push({ short_id: order.short_id, ref, error: updateErr.message });
+          } else {
+            updated++;
+            results.push({ short_id: order.short_id, ref, status: "failed", reason });
+          }
+        } else if (targetStatus === "processing" && currentLocalStatus === "pending") {
+          const { error: updateErr } = await supabase
             .from("orders")
             .update({ status: "processing", provider_response: data.data })
             .eq("id", order.id);
-          updated++;
-          results.push({ short_id: order.short_id, ref, status: "processing" });
-          console.log(JSON.stringify({ event: "iget_status_transition", short_id: order.short_id, order_id: order.id, network: order.network, ref, from: "pending", to: "processing", source: pollSource, timestamp: new Date().toISOString() }));
 
+          if (!updateErr) {
+            updated++;
+            results.push({ short_id: order.short_id, ref, status: "processing" });
+          }
         } else {
-          // Still pending/processing — no update needed
-          results.push({ short_id: order.short_id, ref, status: igetStatus, action: "no_change" });
+          results.push({ short_id: order.short_id, ref, status: rawStatus, action: "no_change" });
         }
 
-        // Small delay between API calls to avoid rate limiting
         if (checked < orders.length) {
           await new Promise((r) => setTimeout(r, 100));
         }
@@ -186,14 +206,11 @@ Deno.serve(async (req) => {
       }
     }
 
-    console.log(`iGet poller: checked ${checked}, updated ${updated}`);
-
     return new Response(
       JSON.stringify({ checked, updated, results }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (error) {
-    console.error("poll-iget-orders error:", error);
     const msg = error instanceof Error ? error.message : "Unknown error";
     return new Response(JSON.stringify({ error: msg }), {
       status: 500,
