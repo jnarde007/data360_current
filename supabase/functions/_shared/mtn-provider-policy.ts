@@ -1,6 +1,4 @@
-﻿export const MTN_PROVIDERS = ['iGet', 'POWER GH TOP', 'PowerConnect', 'Portal-02', 'Manual'] as const;
-export type MtnProviderName = (typeof MTN_PROVIDERS)[number];
-
+﻿/** Parses a catalog size label like "8GB" / "50Gb" into whole GB; null if not a GB data size. */
 export function parseCapacityGb(size: string | null | undefined): number | null {
   const m = String(size ?? '').trim().match(/^(\d+)\s*gb$/i);
   if (!m) return null;
@@ -18,21 +16,41 @@ export function capacitiesFromCatalog(items: { product?: string | null; size?: s
   return [...set].sort((a, b) => a - b);
 }
 
+export const MTN_PROVIDERS = ['iGet', 'POWER GH TOP', 'PowerConnect', 'Portal-02', 'Manual'] as const;
+export type MtnProviderName = typeof MTN_PROVIDERS[number];
+
 export const MTN_IGET_BUNDLE_TYPES = ['mtnup2u', 'mtn-justforu', 'mtn-fibre'] as const;
 
 export function mapPowerGhStatus(rawStatus?: string | null): 'pending' | 'processing' | 'delivered' | 'failed' {
   const s = String(rawStatus ?? '').trim().toUpperCase();
-  if (s === 'FULFILLED') return 'delivered';
-  if (s === 'PROCESSING' || s === 'PAID') return 'processing';
-  if (s === 'FAILED' || s === 'REFUNDED') return 'failed';
-  return 'pending';
+  if (s === 'FULFILLED' || s === 'DELIVERED' || s === 'COMPLETED' || s === 'SUCCESS') return 'delivered';
+  if (s === 'PROCESSING') return 'processing';
+  if (s === 'FAILED' || s === 'REFUNDED' || s === 'CANCELLED') return 'failed';
+  return 'pending'; // PAID, PENDING, QUEUED
 }
 
 export function mapPowerConnectStatus(rawStatus?: string | null): 'pending' | 'processing' | 'delivered' | 'failed' {
   const s = String(rawStatus ?? '').trim().toLowerCase();
   if (s === 'completed' || s === 'delivered' || s === 'success') return 'delivered';
-  if (s === 'processing' || s === 'pending') return 'processing';
+  if (s === 'processing' || s === 'in_progress') return 'processing';
   if (s === 'failed' || s === 'refunded' || s === 'cancelled') return 'failed';
+  return 'pending'; // pending, queued - NEVER map pending to processing!
+}
+
+export function mapIgetStatus(rawStatus?: string | null): 'pending' | 'processing' | 'delivered' | 'failed' {
+  const s = String(rawStatus ?? '').trim().toLowerCase();
+  if (s === 'completed' || s === 'delivered' || s === 'success') return 'delivered';
+  if (s === 'processing' || s === 'in_progress') return 'processing';
+  if (s === 'failed' || s === 'cancelled' || s === 'rejected') return 'failed';
+  return 'pending';
+}
+
+export function mapPortal02Status(rawStatus?: string | null): 'pending' | 'processing' | 'delivered' | 'failed' | 'refunded' {
+  const s = String(rawStatus ?? '').trim().toLowerCase();
+  if (s === 'completed' || s === 'delivered' || s === 'success') return 'delivered';
+  if (s === 'processing') return 'processing';
+  if (s === 'refunded' || s === 'refund' || s === 'reversed') return 'refunded';
+  if (s === 'failed' || s === 'cancelled') return 'failed';
   return 'pending';
 }
 
@@ -50,20 +68,11 @@ export function validateMtnIgetPurchase(phone: string, capacity: number, bundleT
   if (!MTN_IGET_BUNDLE_TYPES.some(value => value === bundleType)) throw new Error('Unsupported iGet MTN bundle type');
 }
 
-export function mapMtnIgetStatus(status: unknown): 'pending' | 'processing' | 'delivered' | 'failed' {
-  switch (typeof status === 'string' ? status.toLowerCase() : '') {
-    case 'completed': return 'delivered';
-    case 'processing': return 'processing';
-    case 'failed': return 'failed';
-    default: return 'pending';
-  }
-}
-
 export function mustHoldMtnSubmission(order: {
   provider_submission_started_at?: string | null;
   provider_submission_uncertain?: boolean | null;
   provider_reference?: string | null;
   provider_order_id?: string | null;
 }) {
-  return Boolean(order.provider_submission_uncertain);
+  return Boolean(order.provider_submission_started_at || order.provider_submission_uncertain || order.provider_reference || order.provider_order_id);
 }
