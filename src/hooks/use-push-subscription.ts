@@ -3,7 +3,6 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 
-// Standard VAPID Public Key (Safe to expose in frontend)
 export const VAPID_PUBLIC_KEY = 'BBwUxX3q71Af7fXPBap6jEyLiyRHC73SMUPZCLN8CDSsxuwddmX6TazKND8Uq1etCxGAooeQ3oV1ON4UjD1BWqM';
 
 function urlBase64ToUint8Array(base64String: string) {
@@ -44,8 +43,8 @@ export function usePushSubscription() {
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') {
         toast({
-          title: 'Notifications disabled',
-          description: 'You can enable notifications in your browser settings to receive order and chat alerts.',
+          title: 'Notifications not allowed',
+          description: 'Please allow notifications in your iPhone settings to receive instant alerts.',
           variant: 'default',
         });
         setLoading(false);
@@ -68,15 +67,14 @@ export function usePushSubscription() {
         throw new Error('Push keys missing from subscription');
       }
 
-      // Upsert into push_subscriptions
       const { error } = await supabase.from('push_subscriptions' as any).upsert({
-        user_id: user.id,
+        user_id: user.auth_user_id || user.id,
         customer_id: user.customer_id || null,
         endpoint: rawSub.endpoint,
         p256dh: rawSub.keys.p256dh,
         auth: rawSub.keys.auth,
         user_agent: navigator.userAgent.slice(0, 255),
-        is_admin: user.is_admin || false,
+        is_admin: user.role === 'admin' || user.is_admin || false,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'endpoint' });
 
@@ -84,8 +82,8 @@ export function usePushSubscription() {
 
       setIsSubscribed(true);
       toast({
-        title: 'Push notifications active',
-        description: 'You will now receive order and support updates on this device.',
+        title: 'Phone Notifications Active!',
+        description: 'You will now receive instant lock-screen alerts for orders and support messages.',
         variant: 'success',
       });
       return true;

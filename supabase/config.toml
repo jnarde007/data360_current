@@ -1,4 +1,4 @@
-project_id = "bpntlyplmitxiaounthf"
+﻿project_id = "bpntlyplmitxiaounthf"
 
 [functions]
   [functions.admin-customer-action]
@@ -76,4 +76,7 @@ project_id = "bpntlyplmitxiaounthf"
     verify_jwt = false
 
   [functions.reprocess-order]
+    verify_jwt = false
+
+  [functions.send-web-push]
     verify_jwt = false
