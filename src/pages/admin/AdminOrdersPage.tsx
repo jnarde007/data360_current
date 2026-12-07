@@ -9,10 +9,11 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Search, Loader2, MoreHorizontal, Clock, Cog, CheckCircle, XCircle, Eye, Copy, Check, Zap, RotateCw } from 'lucide-react';
+import { Search, Loader2, MoreHorizontal, Clock, Cog, CheckCircle, XCircle, Eye, Copy, Check, Zap, RotateCw, SlidersHorizontal } from 'lucide-react';
 import { BuyerTypeBadge, FulfillmentModeBadge, StoreBadge } from '@/components/admin/AdminBadges';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator,
+  DropdownMenuCheckboxItem, DropdownMenuLabel
 } from '@/components/ui/dropdown-menu';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
@@ -105,12 +106,62 @@ const FULFILLMENT_OPTIONS = [
 
 const ROWS_PER_PAGE = 15;
 
+interface ColumnVisibility {
+  date: boolean;
+  customer: boolean;
+  buyer: boolean;
+  recipient: boolean;
+  bundle: boolean;
+  total: boolean;
+  status: boolean;
+  mode: boolean;
+}
+
+const DEFAULT_COLUMNS: ColumnVisibility = {
+  date: true,
+  customer: true,
+  buyer: true,
+  recipient: true,
+  bundle: true,
+  total: true,
+  status: true,
+  mode: true,
+};
+
+const STORAGE_KEY = 'admin_orders_visible_columns';
+
 export default function AdminOrdersPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialStatus = searchParams.get('status') || 'all';
 
   const [search, setSearch] = useState('');
   const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [visibleColumns, setVisibleColumns] = useState<ColumnVisibility>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        return { ...DEFAULT_COLUMNS, ...JSON.parse(saved) };
+      }
+    } catch {}
+    return DEFAULT_COLUMNS;
+  });
+
+  const toggleColumn = (key: keyof ColumnVisibility) => {
+    setVisibleColumns(prev => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const resetColumns = () => {
+    setVisibleColumns(DEFAULT_COLUMNS);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {}
+  };
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [datePreset, setDatePreset] = useState<DatePreset>('today');
@@ -419,6 +470,83 @@ export default function AdminOrdersPage() {
                   ))}
                 </SelectContent>
               </Select>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" className="w-full sm:w-auto gap-2">
+                    <SlidersHorizontal className="w-4 h-4 text-muted-foreground" />
+                    <span>Columns</span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56 bg-popover/95 backdrop-blur-md border-border">
+                  <DropdownMenuLabel className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">
+                    Toggle Table Columns
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuCheckboxItem
+                    checked={visibleColumns.date}
+                    onCheckedChange={() => toggleColumn('date')}
+                    onSelect={e => e.preventDefault()}
+                  >
+                    Date & Time
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuCheckboxItem
+                    checked={visibleColumns.customer}
+                    onCheckedChange={() => toggleColumn('customer')}
+                    onSelect={e => e.preventDefault()}
+                  >
+                    Customer
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuCheckboxItem
+                    checked={visibleColumns.buyer}
+                    onCheckedChange={() => toggleColumn('buyer')}
+                    onSelect={e => e.preventDefault()}
+                  >
+                    Buyer Type
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuCheckboxItem
+                    checked={visibleColumns.recipient}
+                    onCheckedChange={() => toggleColumn('recipient')}
+                    onSelect={e => e.preventDefault()}
+                  >
+                    Recipient Phone
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuCheckboxItem
+                    checked={visibleColumns.bundle}
+                    onCheckedChange={() => toggleColumn('bundle')}
+                    onSelect={e => e.preventDefault()}
+                  >
+                    Bundle
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuCheckboxItem
+                    checked={visibleColumns.total}
+                    onCheckedChange={() => toggleColumn('total')}
+                    onSelect={e => e.preventDefault()}
+                  >
+                    Total Amount
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuCheckboxItem
+                    checked={visibleColumns.status}
+                    onCheckedChange={() => toggleColumn('status')}
+                    onSelect={e => e.preventDefault()}
+                  >
+                    Status
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuCheckboxItem
+                    checked={visibleColumns.mode}
+                    onCheckedChange={() => toggleColumn('mode')}
+                    onSelect={e => e.preventDefault()}
+                  >
+                    Fulfillment Mode
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={resetColumns}
+                    className="text-xs text-muted-foreground justify-center cursor-pointer hover:text-foreground"
+                  >
+                    Reset to default
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               {hasActiveFilters && (
                 <Button variant="ghost" size="sm" onClick={() => { setStatusFilter('all'); setNetworkFilter('all'); setBuyerTypeFilter('all'); setFulfillmentFilter('all'); }} className="text-xs">
                   Reset Filters
@@ -475,14 +603,14 @@ export default function AdminOrdersPage() {
                   <thead>
                     <tr className="border-b border-border text-left">
                       <th className="p-4 font-medium text-muted-foreground">ID</th>
-                      <th className="p-4 font-medium text-muted-foreground">Date</th>
-                      <th className="p-4 font-medium text-muted-foreground">Customer</th>
-                      <th className="p-4 font-medium text-muted-foreground">Buyer</th>
-                      <th className="p-4 font-medium text-muted-foreground">Recipient</th>
-                      <th className="p-4 font-medium text-muted-foreground">Bundle</th>
-                      <th className="p-4 font-medium text-muted-foreground">Total</th>
-                      <th className="p-4 font-medium text-muted-foreground">Status</th>
-                      <th className="p-4 font-medium text-muted-foreground">Mode</th>
+                      {visibleColumns.date && <th className="p-4 font-medium text-muted-foreground">Date</th>}
+                      {visibleColumns.customer && <th className="p-4 font-medium text-muted-foreground">Customer</th>}
+                      {visibleColumns.buyer && <th className="p-4 font-medium text-muted-foreground">Buyer</th>}
+                      {visibleColumns.recipient && <th className="p-4 font-medium text-muted-foreground">Recipient</th>}
+                      {visibleColumns.bundle && <th className="p-4 font-medium text-muted-foreground">Bundle</th>}
+                      {visibleColumns.total && <th className="p-4 font-medium text-muted-foreground">Total</th>}
+                      {visibleColumns.status && <th className="p-4 font-medium text-muted-foreground">Status</th>}
+                      {visibleColumns.mode && <th className="p-4 font-medium text-muted-foreground">Mode</th>}
                       <th className="p-4 font-medium text-muted-foreground">Actions</th>
                     </tr>
                   </thead>
@@ -494,29 +622,45 @@ export default function AdminOrdersPage() {
                             {o.short_id}
                           </button>
                         </td>
-                        <td className="p-4">
-                          <div className="leading-tight">
-                            <span className="text-foreground whitespace-nowrap">{new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-                            <br />
-                            <span className="text-muted-foreground text-xs">{new Date(o.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
-                          </div>
-                        </td>
-                        <td className="p-4">
-                          <div className="font-medium text-foreground">{o.customer_name}</div>
-                          {o.buyer_type === 'guest' && o.buyer_email && (
-                            <div className="text-[10px] text-muted-foreground">{o.buyer_email}</div>
-                          )}
-                        </td>
-                        <td className="p-4">
-                          <BuyerTypeBadge buyerType={o.buyer_type} affiliateCode={o.affiliate_code} storeSlug={o.store_slug} storeName={o.store_name} />
-                        </td>
-                        <td className="p-4"><CopyablePhone phone={o.recipient_phone} /></td>
-                        <td className="p-4 text-foreground">{o.network} · {o.bundle_size}</td>
-                        <td className="p-4 font-semibold text-foreground whitespace-nowrap">{formatGHS(o.total_amount)}</td>
-                        <td className="p-4"><StatusBadge status={o.status} /></td>
-                        <td className="p-4">
-                          <FulfillmentModeBadge mode={o.delivery_mode} />
-                        </td>
+                        {visibleColumns.date && (
+                          <td className="p-4">
+                            <div className="leading-tight">
+                              <span className="text-foreground whitespace-nowrap">{new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                              <br />
+                              <span className="text-muted-foreground text-xs">{new Date(o.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                            </div>
+                          </td>
+                        )}
+                        {visibleColumns.customer && (
+                          <td className="p-4">
+                            <div className="font-medium text-foreground">{o.customer_name}</div>
+                            {o.buyer_type === 'guest' && o.buyer_email && (
+                              <div className="text-[10px] text-muted-foreground">{o.buyer_email}</div>
+                            )}
+                          </td>
+                        )}
+                        {visibleColumns.buyer && (
+                          <td className="p-4">
+                            <BuyerTypeBadge buyerType={o.buyer_type} affiliateCode={o.affiliate_code} storeSlug={o.store_slug} storeName={o.store_name} />
+                          </td>
+                        )}
+                        {visibleColumns.recipient && (
+                          <td className="p-4"><CopyablePhone phone={o.recipient_phone} /></td>
+                        )}
+                        {visibleColumns.bundle && (
+                          <td className="p-4 text-foreground">{o.network} · {o.bundle_size}</td>
+                        )}
+                        {visibleColumns.total && (
+                          <td className="p-4 font-semibold text-foreground whitespace-nowrap">{formatGHS(o.total_amount)}</td>
+                        )}
+                        {visibleColumns.status && (
+                          <td className="p-4"><StatusBadge status={o.status} /></td>
+                        )}
+                        {visibleColumns.mode && (
+                          <td className="p-4">
+                            <FulfillmentModeBadge mode={o.delivery_mode} />
+                          </td>
+                        )}
                         <td className="p-4">
                           <div className="flex items-center gap-1">
                             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setInspectOrderId(o.id)}>
