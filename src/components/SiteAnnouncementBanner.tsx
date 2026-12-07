@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+﻿import { useState, useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { AlertTriangle, Info, AlertCircle, ChevronRight, X } from "lucide-react";
@@ -105,7 +105,7 @@ export function SiteAnnouncementBanner() {
   return (<>
       <div
         onClick={() => setIsDialogOpen(true)}
-        className={"sticky top-0 z-50 flex items-center h-9 sm:h-10 px-3 text-xs select-none transition-all duration-200 shadow-2xs cursor-pointer " + theme.banner}
+        className={"relative z-30 flex items-center h-9 sm:h-10 px-3 text-xs select-none transition-all duration-200 shadow-2xs cursor-pointer " + theme.banner}
         title="Tap or click to read full announcement"
       >
         <div className="flex items-center justify-between gap-2.5 w-full">
@@ -184,3 +184,4 @@ export function SiteAnnouncementBanner() {
     </>
   );
 }
+
