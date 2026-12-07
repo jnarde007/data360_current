@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+﻿import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Bell, Check, CheckCheck, ShoppingCart, CreditCard, Wallet, AlertTriangle, Shield, Info, X, MailOpen, Mail, ListChecks } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -246,8 +246,17 @@ export function NotificationCenter({ targetType, collapsed = false }: Notificati
   }, [selectionMode, getNotificationRoute, navigate]);
 
   const markAllRead = async () => {
-    const unreadIds = notifications.filter(n => !n.read).map(n => n.id);
-    await updateReadState(unreadIds, true);
+    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    if (targetType === 'admin') {
+      try {
+        await supabase.rpc('clear_admin_notifications');
+      } catch {
+        await supabase.from('notifications').update({ read: true } as any).eq('target_type', 'admin').eq('read', false);
+      }
+    } else {
+      const unreadIds = notifications.filter(n => !n.read).map(n => n.id);
+      await updateReadState(unreadIds, true);
+    }
   };
 
   const selectedArray = useMemo(() => Array.from(selectedIds), [selectedIds]);

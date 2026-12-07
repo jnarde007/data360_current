@@ -179,6 +179,10 @@ export default function AdminOrdersPage() {
   const deepLinkedRef = useRef(false);
 
   const loadOrders = useCallback(async () => {
+    // Auto-clear unread admin order notifications so top notification bell clears
+    supabase.rpc('clear_admin_notifications', { p_types: ['order_update', 'failure'] }).then(() => {}).catch(() => {
+      supabase.from('notifications').update({ read: true } as any).eq('target_type', 'admin').eq('read', false).in('type', ['order_update', 'failure']).then(() => {}).catch(() => {});
+    });
     try {
       const { data, error } = await supabase
         .from('orders')

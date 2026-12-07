@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+﻿import { useState, useEffect, useCallback } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { StatusBadge } from '@/components/StatusBadge';
 import { formatGHS } from '@/lib/mock-data';
@@ -115,6 +115,10 @@ export default function AdminTopupsPage() {
   }, [toast]);
 
   const loadManualCredits = useCallback(async () => {
+    // Auto-clear unread admin transaction/system notifications
+    supabase.rpc('clear_admin_notifications', { p_types: ['wallet', 'topup_update', 'system'] }).then(() => {}).catch(() => {
+      supabase.from('notifications').update({ read: true } as any).eq('target_type', 'admin').eq('read', false).in('type', ['wallet', 'topup_update', 'system']).then(() => {}).catch(() => {});
+    });
     try {
       const { data, error } = await supabase
         .from('wallet_transactions')
