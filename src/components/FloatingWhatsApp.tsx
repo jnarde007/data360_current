@@ -2,6 +2,7 @@
 import { MessageCircle, X, Headphones, Users, MessageSquare } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/contexts/AuthContext';
 import { useRealtimeRefresh } from '@/hooks/use-realtime-refresh';
 import { useToast } from '@/hooks/use-toast';
 import { FloatingSupportChat } from '@/components/support/FloatingSupportChat';
@@ -42,6 +43,7 @@ function useScrollDirection() {
 }
 
 export function FloatingWhatsApp() {
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -67,6 +69,57 @@ export function FloatingWhatsApp() {
 
   useEffect(() => { fetchUrls(); }, [fetchUrls]);
   useRealtimeRefresh(['platform_settings'], fetchUrls, 'whatsapp-settings');
+
+  // Database-backed unread support messages count
+  const fetchUnreadCount = useCallback(async () => {
+    if (!user?.id) {
+      setUnreadCount(0);
+      return;
+    }
+    try {
+      const { data: tickets } = await supabase
+        .from('support_tickets')
+        .select('id')
+        .eq('customer_id', user.id);
+
+      if (!tickets || tickets.length === 0) {
+        setUnreadCount(0);
+        return;
+      }
+
+      const ticketIds = tickets.map(t => t.id);
+      const { count } = await supabase
+        .from('support_messages')
+        .select('id', { count: 'exact', head: true })
+        .in('ticket_id', ticketIds)
+        .eq('sender_role', 'admin')
+        .eq('is_read', false);
+
+      setUnreadCount(count || 0);
+    } catch {
+      // silent
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (user?.id) {
+      fetchUnreadCount();
+      const channel = supabase
+        .channel('support-unread-sync')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'support_messages' },
+          () => {
+            fetchUnreadCount();
+          }
+        )
+        .subscribe();
+
+      return () => {
+        supabase.removeChannel(channel);
+      };
+    }
+  }, [user?.id, fetchUnreadCount]);
 
   // Close popup menu on outside click
   useEffect(() => {

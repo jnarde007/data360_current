@@ -24,6 +24,7 @@ interface Message {
   message: string;
   attachment_url: string | null;
   created_at: string;
+  is_read?: boolean;
 }
 
 interface ActiveTicket {
@@ -71,20 +72,26 @@ export function FloatingSupportChat({
   const openRef = useRef(open);
   openRef.current = open;
 
-  // Clear unread count when chat is opened
-  useEffect(() => {
-    if (open) {
+  // Mark messages as read in database
+  const markAsReadInDatabase = useCallback(async (ticketId: string) => {
+    try {
+      await supabase.rpc('mark_support_messages_read', { p_ticket_id: ticketId });
       setUnreadCount(0);
-      try {
-        localStorage.setItem('last_support_read_time', Date.now().toString());
-      } catch {}
+    } catch (e) {
+      console.warn('mark_support_messages_read failed:', e);
+    }
+  }, [setUnreadCount]);
+
+  useEffect(() => {
+    if (open && ticket?.id) {
+      markAsReadInDatabase(ticket.id);
       setTimeout(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
       }, 150);
     }
-  }, [open, setUnreadCount]);
+  }, [open, ticket?.id, markAsReadInDatabase]);
 
-  // Load or initialize customer's continuous support ticket
+  // Load ticket
   const initTicket = useCallback(async () => {
     if (!user?.id) return;
     setLoading(true);
@@ -96,7 +103,6 @@ export function FloatingSupportChat({
         .limit(1);
 
       if (error) throw error;
-
       let currentTicket = data && data.length > 0 ? data[0] : null;
 
       if (!currentTicket) {
@@ -119,7 +125,6 @@ export function FloatingSupportChat({
 
       setTicket(currentTicket);
 
-      // Load messages
       if (currentTicket) {
         const { data: msgs, error: msgErr } = await supabase
           .from('support_messages')
@@ -130,16 +135,13 @@ export function FloatingSupportChat({
         if (!msgErr && msgs) {
           setMessages(msgs as any);
 
-          // Check for unread admin messages
-          try {
-            const lastRead = Number(localStorage.getItem('last_support_read_time') || 0);
-            const unread = msgs.filter(
-              m => m.sender_role === 'admin' && new Date(m.created_at).getTime() > lastRead
-            ).length;
-            if (!openRef.current && unread > 0) {
-              setUnreadCount(unread);
-            }
-          } catch {}
+          // If chat is currently open, mark read in DB; else calculate unread
+          if (openRef.current) {
+            markAsReadInDatabase(currentTicket.id);
+          } else {
+            const unread = msgs.filter(m => m.sender_role === 'admin' && m.is_read === false).length;
+            setUnreadCount(unread);
+          }
         }
       }
     } catch (err) {
@@ -147,15 +149,13 @@ export function FloatingSupportChat({
     } finally {
       setLoading(false);
     }
-  }, [user?.id, setUnreadCount]);
+  }, [user?.id, markAsReadInDatabase, setUnreadCount]);
 
   useEffect(() => {
-    if (user?.id) {
-      initTicket();
-    }
+    if (user?.id) initTicket();
   }, [user?.id, initTicket]);
 
-  // Real-time subscription to incoming messages
+  // Real-time messages sync
   useEffect(() => {
     if (!ticket?.id) return;
 
@@ -164,28 +164,35 @@ export function FloatingSupportChat({
       .on(
         'postgres_changes',
         {
-          event: 'INSERT',
+          event: '*',
           schema: 'public',
           table: 'support_messages',
           filter: `ticket_id=eq.${ticket.id}`,
         },
         payload => {
-          const newMsg = payload.new as Message;
-          setMessages(prev => {
-            if (prev.some(m => m.id === newMsg.id)) return prev;
-            return [...prev, newMsg];
-          });
+          if (payload.eventType === 'INSERT') {
+            const newMsg = payload.new as Message;
+            setMessages(prev => {
+              if (prev.some(m => m.id === newMsg.id)) return prev;
+              return [...prev, newMsg];
+            });
 
-          if (newMsg.sender_role === 'admin') {
-            playSoftChime();
-            if (!openRef.current) {
-              setUnreadCount(c => c + 1);
+            if (newMsg.sender_role === 'admin') {
+              playSoftChime();
+              if (openRef.current) {
+                markAsReadInDatabase(ticket.id);
+              } else {
+                setUnreadCount(c => c + 1);
+              }
             }
-          }
 
-          setTimeout(() => {
-            messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-          }, 100);
+            setTimeout(() => {
+              messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+            }, 100);
+          } else if (payload.eventType === 'UPDATE') {
+            const updated = payload.new as Message;
+            setMessages(prev => prev.map(m => m.id === updated.id ? { ...m, ...updated } : m));
+          }
         }
       )
       .subscribe();
@@ -193,16 +200,15 @@ export function FloatingSupportChat({
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [ticket?.id, setUnreadCount]);
+  }, [ticket?.id, markAsReadInDatabase, setUnreadCount]);
 
-  // Auto-scroll on messages update
   useEffect(() => {
     if (open) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages, open]);
 
-  // Send message
+  // Send reply
   const handleSend = async () => {
     const text = inputText.trim();
     if ((!text && !attachment) || !ticket?.id || !user?.id || sending) return;
@@ -226,7 +232,6 @@ export function FloatingSupportChat({
         attachmentUrl = urlData.publicUrl;
       }
 
-      // Reopen ticket if resolved/closed
       if (ticket.status === 'resolved' || ticket.status === 'closed') {
         await supabase
           .from('support_tickets')
@@ -241,15 +246,13 @@ export function FloatingSupportChat({
         sender_role: 'customer',
         message: text || (attachmentUrl ? '[Attachment]' : ''),
         attachment_url: attachmentUrl,
+        is_read: false,
       } as any);
 
       if (error) throw error;
 
       setInputText('');
       setAttachment(null);
-      try {
-        localStorage.setItem('last_support_read_time', Date.now().toString());
-      } catch {}
     } catch {
       toast({
         title: 'Failed to send',

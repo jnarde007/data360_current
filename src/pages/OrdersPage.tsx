@@ -164,6 +164,16 @@ export default function OrdersPage() {
       const rows = ((data || []) as unknown) as OrderRow[];
       setOrders(rows);
 
+      // Auto-clear unread order notifications so top notification bell clears
+      supabase
+        .from('notifications')
+        .update({ read: true } as any)
+        .eq('target_id', user.id)
+        .eq('read', false)
+        .in('type', ['order_update', 'failure', 'refund'])
+        .then(() => {})
+        .catch(() => {});
+
       // Refund evidence — a "failed" order is only "Refunded" when the refund
       // ledger (or a legacy wallet credit) actually confirms the money returned.
       const [{ data: refunds }, { data: credits }] = await Promise.all([
