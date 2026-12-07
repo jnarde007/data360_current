@@ -1,4 +1,4 @@
-import { defineConfig, type PluginOption } from "vite";
+﻿import { defineConfig, type PluginOption } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
@@ -56,7 +56,7 @@ export default defineConfig(({ mode }) => ({
       includeAssets: ["favicon.ico", "favicon.png", "apple-touch-icon.png", "pwa-maskable-192x192.png", "pwa-maskable-512x512.png"],
       workbox: {
         cacheId: appCacheId,
-        importScripts: [`/${swCleanupFile}`],
+        importScripts: [`/${swCleanupFile}`, "/sw-push.js"],
         navigateFallback: undefined,
         navigateFallbackAllowlist: [/^$/],
         navigateFallbackDenylist: [/^\/~oauth/],
