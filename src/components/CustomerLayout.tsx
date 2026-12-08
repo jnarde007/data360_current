@@ -49,11 +49,21 @@ function NavSection({ label, links, pathname, onNavigate, collapsed }: { label: 
       {collapsed && <div className="pt-2" />}
       {links.map(link => {
         const isActive = pathname === link.to;
+        const isSupport = link.to === '/support';
+
+        const handleClick = (e: React.MouseEvent) => {
+          if (isSupport) {
+            e.preventDefault();
+            window.dispatchEvent(new CustomEvent('open-support-chat'));
+          }
+          onNavigate();
+        };
+
         const content = (
           <Link
             key={link.to}
             to={link.to}
-            onClick={onNavigate}
+            onClick={handleClick}
             className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'} ${collapsed ? 'px-0 mx-auto w-10 h-10' : 'px-3'} py-2.5 rounded-xl text-[13px] font-medium transition-all duration-200 group relative ${
               isActive
                 ? 'bg-primary/[0.08] text-primary shadow-sm dark:bg-primary/15'
