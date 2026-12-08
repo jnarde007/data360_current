@@ -238,12 +238,27 @@ export function NotificationCenter({ targetType, collapsed = false }: Notificati
     if (!n.read) {
       markAsRead(n.id);
     }
+
+    // Customer support notification: open the small floating chat box directly
+    // instead of redirecting away to the old full-screen /support page
+    if (targetType === 'customer' && n.type === 'support') {
+      setOpen(false);
+      window.dispatchEvent(
+        new CustomEvent('open-support-chat', {
+          detail: {
+            ticketId: n.metadata?.ticket_id || n.metadata?.entity_id,
+          },
+        })
+      );
+      return;
+    }
+
     const route = getNotificationRoute(n);
     if (route) {
       setOpen(false);
       navigate(route);
     }
-  }, [selectionMode, getNotificationRoute, navigate]);
+  }, [selectionMode, markAsRead, getNotificationRoute, navigate, targetType]);
 
   const markAllRead = async () => {
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));

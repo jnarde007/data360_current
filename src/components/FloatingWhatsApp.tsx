@@ -52,7 +52,17 @@ export function FloatingWhatsApp() {
   const [supportUrl, setSupportUrl] = useState('');
   const [channelUrl, setChannelUrl] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
-  const scrollVisible = useScrollDirection();
+    const scrollVisible = useScrollDirection();
+
+  // Listen for global open-support-chat event (e.g. from top notification bell)
+  useEffect(() => {
+    const handleOpen = () => {
+      setChatOpen(true);
+      setOpen(false);
+    };
+    window.addEventListener('open-support-chat', handleOpen);
+    return () => window.removeEventListener('open-support-chat', handleOpen);
+  }, []);
 
   const fetchUrls = useCallback(() => {
     supabase
