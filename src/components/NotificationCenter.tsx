@@ -239,8 +239,7 @@ export function NotificationCenter({ targetType, collapsed = false }: Notificati
       markAsRead(n.id);
     }
 
-    // Customer support notification: open the small floating chat box directly
-    // instead of redirecting away to the old full-screen /support page
+    // Customer support notification: open small floating chat box
     if (targetType === 'customer' && n.type === 'support') {
       setOpen(false);
       window.dispatchEvent(
@@ -250,6 +249,19 @@ export function NotificationCenter({ targetType, collapsed = false }: Notificati
           },
         })
       );
+      return;
+    }
+
+    // Admin support notification: open conversation thread directly
+    if (targetType === 'admin' && n.type === 'support') {
+      const ticketId = n.metadata?.ticket_id || n.metadata?.entity_id || n.metadata?.short_id;
+      setOpen(false);
+      if (ticketId) {
+        navigate(`/admin/support?ticket=${ticketId}`);
+        window.dispatchEvent(new CustomEvent('admin-open-ticket', { detail: { ticketId } }));
+      } else {
+        navigate('/admin/support');
+      }
       return;
     }
 
