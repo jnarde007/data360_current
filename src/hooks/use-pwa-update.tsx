@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+﻿import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { toast } from 'sonner';
 import { APP_CACHE_ID, APP_VERSION } from '@/lib/app-version';
@@ -151,12 +151,31 @@ export function usePwaUpdate(): PwaUpdateApi {
     return isOnCheckoutRoute();
   });
 
-  const announceUpdate = (targetVersion?: string, targetCacheId?: string) => {
-    if (targetVersion) pendingVersionRef.current = targetVersion;
+  const isVersionDismissedOrApplied = useCallback((targetVer?: string) => {
+    if (!targetVer) return false;
+    if (targetVer === CURRENT_VERSION) return true;
+    try {
+      const applied = localStorage.getItem(APPLIED_VERSION_KEY);
+      if (applied && applied === targetVer) return true;
+      const dismissed = localStorage.getItem(DISMISSED_VERSION_KEY);
+      if (dismissed && dismissed === targetVer) return true;
+      const sessionDismissed = sessionStorage.getItem(DISMISSED_VERSION_KEY);
+      if (sessionDismissed && sessionDismissed === targetVer) return true;
+    } catch {}
+    return false;
+  }, []);
+
+  const announceUpdate = useCallback((targetVersion?: string, targetCacheId?: string) => {
+    const ver = targetVersion || pendingVersionRef.current;
+    if (!ver) return;
+    // If user already updated or dismissed this exact version, do not prompt again
+    if (isVersionDismissedOrApplied(ver)) return;
+
+    pendingVersionRef.current = ver;
     if (targetCacheId) pendingCacheIdRef.current = targetCacheId;
-    setLatestVersion(targetVersion || pendingVersionRef.current || `pending-${Date.now()}`);
+    setLatestVersion(ver);
     setUpdateAvailable(true);
-  };
+  }, [isVersionDismissedOrApplied]);
 
   const checkRemoteVersion = async () => {
     if (versionCheckInFlightRef.current) return;
@@ -271,6 +290,13 @@ export function usePwaUpdate(): PwaUpdateApi {
       const targetVersion = pendingVersionRef.current || `${Date.now()}`;
       const targetCacheId = pendingCacheIdRef.current;
 
+      // Permanently record that this version has been applied
+      try {
+        localStorage.setItem(APPLIED_VERSION_KEY, targetVersion);
+        localStorage.setItem(DISMISSED_VERSION_KEY, targetVersion);
+        sessionStorage.setItem(DISMISSED_VERSION_KEY, targetVersion);
+      } catch {}
+
       // Aggressive cleanup
       await unregisterExistingServiceWorkers();
       await clearAllAppCaches();
@@ -347,11 +373,11 @@ export function usePwaUpdate(): PwaUpdateApi {
     if (!('serviceWorker' in navigator) || isPreviewOrIframe()) return;
 
     const handleControllerChange = () => {
-      // SW took control — surface the prompt so user can refresh on demand.
-      if (!pendingVersionRef.current) {
-        pendingVersionRef.current = `sw-controller-${Date.now()}`;
+      // Ignore normal controller takeovers during initial load or after an in-progress reload
+      if (reloadStartedRef.current) return;
+      if (pendingVersionRef.current && !isVersionDismissedOrApplied(pendingVersionRef.current)) {
+        announceUpdate(pendingVersionRef.current, pendingCacheIdRef.current);
       }
-      announceUpdate(pendingVersionRef.current, pendingCacheIdRef.current);
     };
 
     navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
@@ -361,13 +387,12 @@ export function usePwaUpdate(): PwaUpdateApi {
   }, []);
 
   const dismissUpdate = useCallback(() => {
-    try {
-      const version = latestVersion || pendingVersionRef.current;
-      if (version) {
+    const version = latestVersion || pendingVersionRef.current;
+    if (version) {
+      try {
+        localStorage.setItem(DISMISSED_VERSION_KEY, version);
         sessionStorage.setItem(DISMISSED_VERSION_KEY, version);
-      }
-    } catch {
-      // Storage can be unavailable
+      } catch {}
     }
     setUpdateAvailable(false);
   }, [latestVersion]);
