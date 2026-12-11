@@ -1164,114 +1164,183 @@ function RequestStorePayoutCard({ available, hasPending, onDone }: { available: 
   };
 
   return (
-    <Card className="p-4 space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-3">
-        <div>
-          <p className="font-semibold text-sm">Withdraw Store Profit</p>
-          <p className="text-xs text-muted-foreground">Transfer to your main DATA360 wallet or request Mobile Money payout. Minimum GH₵ {MIN}.</p>
-        </div>
-        <div className="inline-flex rounded-lg bg-muted p-1 text-xs">
-          <button
-            type="button"
-            onClick={() => setMethod('wallet')}
-            className={`px-3 py-1.5 rounded-md font-medium transition-colors ${method === 'wallet' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
-          >
-            Transfer to Main Wallet
-          </button>
-          <button
-            type="button"
-            onClick={() => setMethod('momo')}
-            className={`px-3 py-1.5 rounded-md font-medium transition-colors ${method === 'momo' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
-          >
-            Mobile Money Payout
-          </button>
-        </div>
+    <Card className="p-5 sm:p-6 space-y-5 rounded-2xl border-border/60 shadow-sm">
+      <div>
+        <h3 className="font-bold text-base tracking-tight">Withdraw Store Profit</h3>
+        <p className="text-xs text-muted-foreground mt-0.5">
+          Choose where you want your available store earnings sent. Minimum withdrawal is GH₵ {MIN}.
+        </p>
       </div>
 
-      {method === 'wallet' && (
-        <div className="space-y-3">
-          <div className="rounded-xl bg-primary/5 border border-primary/20 p-3 text-xs space-y-1">
-            <p className="font-semibold text-primary">Instant Transfer (Zero Fees)</p>
-            <p className="text-muted-foreground">Move profit directly to your main DATA360 wallet. You can instantly use it to buy data, airtime, or results checkers without waiting for admin approval.</p>
+      {/* 2-Option Card Selector */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {/* Option 1: Main Wallet */}
+        <button
+          type="button"
+          onClick={() => setMethod('wallet')}
+          className={`flex items-start gap-3.5 p-4 rounded-xl text-left transition-all border ${
+            method === 'wallet'
+              ? 'border-primary bg-primary/[0.06] ring-2 ring-primary/20 shadow-sm'
+              : 'border-border/60 hover:border-border hover:bg-muted/40'
+          }`}
+        >
+          <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
+            <Wallet className="w-5 h-5" />
           </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-1 mb-1">
+              <span className="font-semibold text-sm">Main Wallet</span>
+              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-success/15 text-success">
+                Instant · 0 Fee
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Instantly credit your DATA360 wallet to buy data, airtime, or checkers without approval delay.
+            </p>
+          </div>
+        </button>
 
+        {/* Option 2: Mobile Money */}
+        <button
+          type="button"
+          onClick={() => setMethod('momo')}
+          className={`flex items-start gap-3.5 p-4 rounded-xl text-left transition-all border ${
+            method === 'momo'
+              ? 'border-primary bg-primary/[0.06] ring-2 ring-primary/20 shadow-sm'
+              : 'border-border/60 hover:border-border hover:bg-muted/40'
+          }`}
+        >
+          <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center flex-shrink-0">
+            <ArrowDownToLine className="w-5 h-5" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-1 mb-1">
+              <span className="font-semibold text-sm">Mobile Money</span>
+              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                MoMo Payout
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Send payout directly to your MTN MoMo, Telecel Cash, or AT Money account (admin approved).
+            </p>
+          </div>
+        </button>
+      </div>
+
+      {/* Main Wallet Form */}
+      {method === 'wallet' && (
+        <div className="space-y-4 pt-1">
           {walletResult && (
-            <div className="rounded-xl bg-success/10 border border-success/20 p-3 text-xs space-y-0.5">
-              <p className="font-semibold text-success">Transfer successful!</p>
-              <p>Amount: {formatGHS(walletResult.amount)} · Ref: <span className="font-mono">{walletResult.reference}</span></p>
-              <p>Your main wallet balance has been updated immediately.</p>
+            <div className="rounded-xl bg-success/10 border border-success/20 p-3.5 text-xs space-y-1">
+              <p className="font-semibold text-success flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4" /> Transfer completed successfully!
+              </p>
+              <p className="text-foreground">
+                <span className="font-semibold">{formatGHS(walletResult.amount)}</span> has been credited to your main customer wallet.
+              </p>
+              <p className="text-muted-foreground text-[11px] font-mono">Ref: {walletResult.reference}</p>
             </div>
           )}
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
+            <div className="space-y-1.5 sm:col-span-2">
               <div className="flex items-center justify-between">
-                <Label className="text-xs">Transfer Amount (GH₵)</Label>
+                <Label className="text-xs font-semibold">Transfer Amount (GH₵)</Label>
                 {available >= MIN && (
                   <button
                     type="button"
                     onClick={() => setWalletAmount(available.toFixed(2))}
-                    className="text-[11px] text-primary hover:underline font-medium"
+                    className="text-[11px] text-primary hover:underline font-semibold"
                   >
                     Transfer Max ({formatGHS(available)})
                   </button>
                 )}
               </div>
-              <Input
-                type="number"
-                inputMode="decimal"
-                min={MIN}
-                step="0.01"
-                value={walletAmount}
-                onChange={e => setWalletAmount(e.target.value)}
-                placeholder={`Available ${formatGHS(available)}`}
-              />
-            </div>
-            <div className="flex flex-col justify-end space-y-1">
-              <Label className="text-xs text-muted-foreground">Destination</Label>
-              <div className="h-10 px-3 flex items-center bg-muted/50 rounded-md border text-xs font-medium text-foreground">
-                Main Customer Wallet
+              <div className="relative">
+                <Input
+                  type="number"
+                  inputMode="decimal"
+                  min={MIN}
+                  step="0.01"
+                  value={walletAmount}
+                  onChange={e => setWalletAmount(e.target.value)}
+                  placeholder={`Available to transfer: ${formatGHS(available)}`}
+                  className="h-11 text-sm font-medium pr-16"
+                />
+                {available >= MIN && (
+                  <button
+                    type="button"
+                    onClick={() => setWalletAmount(available.toFixed(2))}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+                  >
+                    MAX
+                  </button>
+                )}
               </div>
             </div>
+
             {walletError && <p className="text-xs text-destructive sm:col-span-2">{walletError}</p>}
+
             <Button
-              className="sm:col-span-2 !bg-primary text-primary-foreground"
+              className="sm:col-span-2 h-12 text-sm font-semibold !bg-primary !bg-none text-primary-foreground shadow-sm hover:opacity-95"
               disabled={walletSubmitting || available < MIN}
               onClick={handleWalletTransfer}
             >
-              {walletSubmitting ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Transferring…</> : `Transfer to Main Wallet (Min GH₵ ${MIN})`}
+              {walletSubmitting ? (
+                <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Transferring to Wallet…</>
+              ) : (
+                `Transfer to Main Wallet (Min GH₵ ${MIN})`
+              )}
             </Button>
+
             {available < MIN && (
               <p className="text-xs text-muted-foreground sm:col-span-2">
-                You need at least GH₵ {MIN} available to transfer profit.
+                You need at least GH₵ {MIN} in available profit to make a transfer. (Current: {formatGHS(available)})
               </p>
             )}
           </div>
         </div>
       )}
 
+      {/* MoMo Form */}
       {method === 'momo' && (
-        <div className="space-y-3">
+        <div className="space-y-4 pt-1">
           {result && (
-            <div className="rounded-xl bg-success/10 border border-success/20 p-3 text-xs space-y-0.5">
-              <p className="font-semibold text-success">Withdrawal request submitted successfully.</p>
-              <p>Amount: {formatGHS(result.amount)}{result.short_id && <> · Ref: <span className="font-mono">{result.short_id}</span></>}</p>
-              <p>Status: Pending admin approval · {new Date(result.created_at).toLocaleString()}</p>
+            <div className="rounded-xl bg-success/10 border border-success/20 p-3.5 text-xs space-y-1">
+              <p className="font-semibold text-success flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4" /> Withdrawal request submitted!
+              </p>
+              <p className="text-foreground">
+                Amount: <span className="font-semibold">{formatGHS(result.amount)}</span>
+                {result.short_id && <> · Ref: <span className="font-mono">{result.short_id}</span></>}
+              </p>
+              <p className="text-muted-foreground">Status: Pending admin review and payout disbursement.</p>
             </div>
           )}
 
           {hasPending ? (
-            <p className="text-xs text-muted-foreground">You have a Mobile Money payout request in progress. You can request another once it finishes.</p>
+            <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3.5 text-xs text-amber-700 dark:text-amber-300">
+              You already have a Mobile Money payout request in progress. You can request another once the pending one is completed or rejected.
+            </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label className="text-xs">Amount (GH₵)</Label>
-                <Input type="number" inputMode="decimal" min={MIN} step="0.01" value={amount} onChange={e => setAmount(e.target.value)} placeholder={`Available ${formatGHS(available)}`} />
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Amount (GH₵)</Label>
+                <Input
+                  type="number"
+                  inputMode="decimal"
+                  min={MIN}
+                  step="0.01"
+                  value={amount}
+                  onChange={e => setAmount(e.target.value)}
+                  placeholder={`Available: ${formatGHS(available)}`}
+                  className="h-11"
+                />
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Network</Label>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Network</Label>
                 <Select value={network} onValueChange={setNetwork}>
-                  <SelectTrigger><SelectValue placeholder="Choose network" /></SelectTrigger>
+                  <SelectTrigger className="h-11"><SelectValue placeholder="Choose network" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="MTN">MTN MoMo</SelectItem>
                     <SelectItem value="VOD">Telecel Cash</SelectItem>
@@ -1279,19 +1348,44 @@ function RequestStorePayoutCard({ available, hasPending, onDone }: { available: 
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Mobile Money number</Label>
-                <Input inputMode="numeric" maxLength={10} value={momo} onChange={e => setMomo(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="0241234567" />
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Mobile Money Number</Label>
+                <Input
+                  inputMode="numeric"
+                  maxLength={10}
+                  value={momo}
+                  onChange={e => setMomo(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  placeholder="0241234567"
+                  className="h-11"
+                />
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Account name</Label>
-                <Input value={name} maxLength={100} onChange={e => setName(e.target.value)} placeholder="Name on MoMo account" />
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Account Name</Label>
+                <Input
+                  value={name}
+                  maxLength={100}
+                  onChange={e => setName(e.target.value)}
+                  placeholder="Name on MoMo account"
+                  className="h-11"
+                />
               </div>
               {error && <p className="text-xs text-destructive sm:col-span-2">{error}</p>}
-              <Button className="sm:col-span-2" disabled={submitting || available < MIN} onClick={submitMomo}>
-                {submitting ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Submitting…</> : `Request MoMo Payout (Min GH₵ ${MIN})`}
+              <Button
+                className="sm:col-span-2 h-12 text-sm font-semibold !bg-primary !bg-none text-primary-foreground shadow-sm hover:opacity-95"
+                disabled={submitting || available < MIN}
+                onClick={submitMomo}
+              >
+                {submitting ? (
+                  <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Submitting Payout Request…</>
+                ) : (
+                  `Request MoMo Payout (Min GH₵ ${MIN})`
+                )}
               </Button>
-              {available < MIN && <p className="text-xs text-muted-foreground sm:col-span-2">You need at least GH₵ ${MIN} available to request a payout.</p>}
+              {available < MIN && (
+                <p className="text-xs text-muted-foreground sm:col-span-2">
+                  You need at least GH₵ ${MIN} available to request a payout.
+                </p>
+              )}
             </div>
           )}
         </div>
