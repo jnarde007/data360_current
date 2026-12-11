@@ -31,21 +31,70 @@ interface SendToApiDialogProps {
   loading?: boolean;
 }
 
-const MTN_OPTIONS = [
-  { id: 'POWER GH TOP', label: 'POWER GH TOP', badge: 'Tier 1 (mtn1)', defaultBundle: 'mtn1', desc: 'Automated dispatch via powergh.top' },
-  { id: 'PowerConnect', label: 'PowerConnect', badge: 'MTN Data (mtn2)', defaultBundle: 'mtn2', desc: 'Direct automated dispatch via powerconnectgh.com' },
-  { id: 'iGet', label: 'iGet', badge: 'UP2U (mtnup2u)', defaultBundle: 'mtnup2u', desc: 'iGet UP2U automated API' },
-  { id: 'Portal-02', label: 'Portal-02', badge: 'Direct API', defaultBundle: '', desc: 'Direct Portal-02 gateway' },
+interface ProviderOption {
+  id: string;
+  provider: string;
+  label: string;
+  badge: string;
+  defaultBundle: string;
+  desc: string;
+}
+
+const MTN_OPTIONS: ProviderOption[] = [
+  {
+    id: 'powertop_mtn1',
+    provider: 'PowerTop',
+    label: 'POWER GH TOP',
+    badge: 'Tier 1 (mtn1)',
+    defaultBundle: 'mtn1',
+    desc: 'Automated dispatch via powergh.top (MTN Tier 1)',
+  },
+  {
+    id: 'powertop_mtn2',
+    provider: 'PowerTop',
+    label: 'POWER GH TOP',
+    badge: 'Tier 2 (mtn2)',
+    defaultBundle: 'mtn2',
+    desc: 'Automated dispatch via powergh.top (MTN Tier 2)',
+  },
+  {
+    id: 'powertop_mtn3',
+    provider: 'PowerTop',
+    label: 'POWER GH TOP',
+    badge: 'Tier 3 (mtn3)',
+    defaultBundle: 'mtn3',
+    desc: 'Automated dispatch via powergh.top (MTN Tier 3)',
+  },
+  {
+    id: 'iget_mtnup2u',
+    provider: 'iGet',
+    label: 'iGet',
+    badge: 'UP2U (mtnup2u)',
+    defaultBundle: 'mtnup2u',
+    desc: 'iGet UP2U automated API',
+  },
 ];
 
-const OTHER_OPTIONS: Record<string, Array<{ id: string; label: string; badge: string; defaultBundle: string; desc: string }>> = {
+const OTHER_OPTIONS: Record<string, ProviderOption[]> = {
   Telecel: [
-    { id: 'iGet', label: 'iGet', badge: 'Telecel Data', defaultBundle: 'telecel', desc: 'Telecel bundle via iGet API' },
-    { id: 'Portal-02', label: 'Portal-02', badge: 'Direct API', defaultBundle: '', desc: 'Direct Portal-02 gateway' },
+    {
+      id: 'iget_telecel',
+      provider: 'iGet',
+      label: 'iGet',
+      badge: 'Telecel Data',
+      defaultBundle: 'Telecel-5959',
+      desc: 'Telecel bundle via iGet automated API',
+    },
   ],
   AirtelTigo: [
-    { id: 'iGet', label: 'iGet', badge: 'AirtelTigo Data', defaultBundle: 'at', desc: 'AirtelTigo bundle via iGet API' },
-    { id: 'Portal-02', label: 'Portal-02', badge: 'Direct API', defaultBundle: '', desc: 'Direct Portal-02 gateway' },
+    {
+      id: 'iget_at',
+      provider: 'iGet',
+      label: 'iGet',
+      badge: 'AirtelTigo Data',
+      defaultBundle: 'AT-ishare',
+      desc: 'AirtelTigo bundle via iGet automated API',
+    },
   ],
 };
 
@@ -62,101 +111,80 @@ export const SendToApiDialog: React.FC<SendToApiDialogProps> = ({
 
   const options = network === 'MTN'
     ? MTN_OPTIONS
-    : OTHER_OPTIONS[network] || [{ id: 'Portal-02', label: 'Portal-02', badge: 'Default', defaultBundle: '', desc: 'Standard API' }];
+    : OTHER_OPTIONS[network] || [MTN_OPTIONS[0]];
 
-  const [selectedProvider, setSelectedProvider] = useState<string>(options[0]?.id || 'POWER GH TOP');
+  const [selectedOptionId, setSelectedOptionId] = useState<string>(options[0]?.id || 'powertop_mtn1');
 
   useEffect(() => {
     if (open) {
-      const match = options.find(o => o.id === singleOrder?.provider_name);
-      setSelectedProvider(match ? match.id : options[0]?.id || 'POWER GH TOP');
+      setSelectedOptionId(options[0]?.id || 'powertop_mtn1');
     }
-  }, [open, singleOrder]);
+  }, [open, network]);
+
+  const currentOption = options.find(o => o.id === selectedOptionId) || options[0];
 
   const handleConfirm = async () => {
-    const opt = options.find(o => o.id === selectedProvider);
-    await onConfirm(selectedProvider, opt?.defaultBundle);
+    if (!currentOption) return;
+    await onConfirm(currentOption.provider, currentOption.defaultBundle);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="max-w-md">
         <DialogHeader>
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-              <Zap className="w-4 h-4" />
-            </div>
-            <div>
-              <DialogTitle className="text-lg">
-                {isBulk ? `Dispatch ${orders.length} Orders to API` : `Send ${singleOrder?.short_id || 'Order'} to API`}
-              </DialogTitle>
-              <DialogDescription className="text-xs">
-                Select the provider to dispatch {isBulk ? 'these orders' : 'this order'} through.
-              </DialogDescription>
-            </div>
-          </div>
+          <DialogTitle className="flex items-center gap-2">
+            <Zap className="w-5 h-5 text-primary" />
+            {isBulk ? `Send ${orders.length} orders to API` : `Send ${singleOrder?.short_id || 'Order'} to API`}
+          </DialogTitle>
+          <DialogDescription>
+            Select the provider and service tier to dispatch this order through.
+          </DialogDescription>
         </DialogHeader>
 
         {!isBulk && singleOrder && (
-          <div className="bg-muted/50 rounded-lg p-3 text-xs space-y-1 border border-border/50">
+          <div className="bg-muted/40 rounded-lg p-3 text-xs space-y-1.5 border border-border/50">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Order:</span>
-              <span className="font-semibold text-foreground">{singleOrder.short_id}</span>
+              <span className="font-mono font-medium">{singleOrder.short_id}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Recipient:</span>
-              <span className="font-mono font-medium text-foreground">{singleOrder.recipient_phone}</span>
+              <span className="font-mono font-medium">{singleOrder.recipient_phone}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Network & Package:</span>
-              <span className="font-medium text-foreground">{singleOrder.network} {singleOrder.bundle_size || ''}</span>
+              <span className="font-medium">{singleOrder.network} {singleOrder.bundle_size || ''}</span>
             </div>
-            {singleOrder.provider_name && (
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Previous Provider:</span>
-                <Badge variant="outline" className="text-[10px] py-0">{singleOrder.provider_name}</Badge>
-              </div>
-            )}
-          </div>
-        )}
-
-        {isBulk && (
-          <div className="bg-muted/50 rounded-lg p-3 text-xs border border-border/50 flex justify-between items-center">
-            <span className="text-muted-foreground">Total selected:</span>
-            <span className="font-semibold text-primary">{orders.length} orders ({network})</span>
           </div>
         )}
 
         <div className="space-y-3 py-2">
-          <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-            Select Target Provider
+          <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Select Service Tier
           </Label>
-          <RadioGroup value={selectedProvider} onValueChange={setSelectedProvider} className="gap-2">
+
+          <RadioGroup value={selectedOptionId} onValueChange={setSelectedOptionId} className="space-y-2">
             {options.map((opt) => {
-              const isSelected = selectedProvider === opt.id;
+              const isSelected = selectedOptionId === opt.id;
               return (
                 <label
                   key={opt.id}
-                  htmlFor={`provider-${opt.id}`}
-                  className={`flex items-start justify-between p-3 rounded-lg border cursor-pointer transition-all ${
+                  htmlFor={opt.id}
+                  className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
                     isSelected
                       ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                      : 'border-border/70 hover:bg-muted/30'
+                      : 'border-border/60 hover:bg-muted/30'
                   }`}
                 >
-                  <div className="flex items-start gap-3">
-                    <RadioGroupItem value={opt.id} id={`provider-${opt.id}`} className="mt-0.5" />
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-foreground">{opt.label}</span>
-                        {opt.badge && (
-                          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 font-normal">
-                            {opt.badge}
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-0.5">{opt.desc}</p>
+                  <RadioGroupItem value={opt.id} id={opt.id} className="mt-0.5" />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-sm text-foreground">{opt.label}</span>
+                      <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-mono">
+                        {opt.badge}
+                      </Badge>
                     </div>
+                    <p className="text-xs text-muted-foreground mt-0.5">{opt.desc}</p>
                   </div>
                 </label>
               );
@@ -165,12 +193,12 @@ export const SendToApiDialog: React.FC<SendToApiDialogProps> = ({
         </div>
 
         <DialogFooter className="gap-2 sm:gap-0">
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} disabled={loading}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
             Cancel
           </Button>
-          <Button size="sm" onClick={handleConfirm} disabled={loading} className="gap-1.5 font-medium">
+          <Button onClick={handleConfirm} disabled={loading} className="gap-2">
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
-            {loading ? 'Submitting…' : `Send to ${selectedProvider}`}
+            Send via {currentOption.badge}
           </Button>
         </DialogFooter>
       </DialogContent>
