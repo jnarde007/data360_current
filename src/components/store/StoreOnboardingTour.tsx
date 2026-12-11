@@ -173,7 +173,6 @@ export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onC
           <p>Now go add your first product and share your link — your first sale is closer than you think.</p>
         </div>
       ),
-      cta: { label: 'Add a product', tab: 'products', action: 'finish' },
     },
   ], [store.name, storeUrl]);
 
