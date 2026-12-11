@@ -229,6 +229,8 @@
   .premium-card:hover {
     box-shadow: var(--shadow-lg), inset 0 1px 0 0 hsl(0 0% 100% / 0.6);
     border-color: hsl(var(--primary) / 0.35);
+  }
+  .premium-card:not(.sheet-panel):hover {
     transform: translateY(-2px);
   }
   /* Don't apply hover-lift to centered overlays (dialogs/sheets/popovers) â€”
@@ -240,11 +242,11 @@
   [role="alertdialog"].premium-card {
     transition: box-shadow 0.3s ease, border-color 0.3s ease;
   }
-  [data-radix-dialog-content].premium-card:hover,
-  [data-radix-alert-dialog-content].premium-card:hover,
-  [data-radix-popper-content-wrapper] .premium-card:hover,
-  [role="dialog"].premium-card:hover,
-  [role="alertdialog"].premium-card:hover {
+  [data-radix-dialog-content].premium-card:not(.sheet-panel):hover,
+  [data-radix-alert-dialog-content].premium-card:not(.sheet-panel):hover,
+  [data-radix-popper-content-wrapper] .premium-card:not(.sheet-panel):hover,
+  [role="dialog"].premium-card:not(.sheet-panel):hover,
+  [role="alertdialog"].premium-card:not(.sheet-panel):hover {
     transform: translate(-50%, -50%);
   }
 
