@@ -1,4 +1,5 @@
-﻿import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+﻿import { Link } from 'react-router-dom';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { CustomerLayout } from '@/components/CustomerLayout';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -12,7 +13,7 @@ import { Progress } from '@/components/ui/progress';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { formatGHS } from '@/lib/utils';
-import { Store, Plus, Copy, ExternalLink, TrendingUp, ShoppingBag, Wallet, Users, Loader2, Eye, ArrowDownToLine, Upload, MousePointerClick, ShoppingCart, CheckCircle2, Clock, AlertTriangle, XCircle, PauseCircle, Download, GraduationCap } from 'lucide-react';
+import { Store, ArrowLeft, Plus, Copy, ExternalLink, TrendingUp, ShoppingBag, Wallet, Users, Loader2, Eye, ArrowDownToLine, Upload, MousePointerClick, ShoppingCart, CheckCircle2, Clock, AlertTriangle, XCircle, PauseCircle, Download, GraduationCap } from 'lucide-react';
 import { StoreOnboardingTour } from '@/components/store/StoreOnboardingTour';
 import { exportRowsToCSV, csvTimestamp } from '@/lib/csv-export';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -168,13 +169,19 @@ export default function MyStorePage() {
     setTourOpen(true);
   }, [activeStore?.id]);
 
-  return (
-    <CustomerLayout>
-      <div className="space-y-6">
-        {loading ? (
-          <Card className="p-12 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></Card>
-        ) : stores.length === 0 ? (
-          <Card className="p-6 space-y-4 max-w-2xl">
+    if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (stores.length === 0) {
+    return (
+      <CustomerLayout>
+        <div className="space-y-6 max-w-2xl mx-auto py-6">
+          <Card className="p-6 space-y-4">
             <div className="flex items-center gap-3">
               <Store className="w-6 h-6 text-primary" />
               <h2 className="text-xl font-bold">Create Your First Store</h2>
@@ -185,82 +192,186 @@ export default function MyStorePage() {
               desc={newDesc} setDesc={setNewDesc} onCreate={handleCreate} loading={creating}
             />
           </Card>
-        ) : activeStore?.status === 'rejected' ? (
-          <div className="space-y-4 max-w-2xl">
-            <StoreStatusCard store={activeStore} />
-            <Card className="p-6 space-y-4">
-              <div className="flex items-center gap-3">
-                <Store className="w-6 h-6 text-primary" />
-                <h2 className="text-xl font-bold">Create a New Store</h2>
-              </div>
-              <p className="text-sm text-muted-foreground">Fix the issue mentioned above and resubmit. Your new store will go through review again.</p>
-              <CreateStoreForm
-                name={newName} setName={setNewName} slug={newSlug} setSlug={setNewSlug}
-                desc={newDesc} setDesc={setNewDesc} onCreate={handleCreate} loading={creating}
-              />
-            </Card>
-          </div>
-        ) : (
-          <>
-            {activeStore && (activeStore.status === 'pending' || activeStore.status === 'suspended') && (
-              <StoreStatusCard store={activeStore} />
-            )}
+        </div>
+      </CustomerLayout>
+    );
+  }
 
-            <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/10 via-purple/5 to-accent/10 p-4 sm:p-5">
-              <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-primary/20 blur-3xl pointer-events-none" />
-              <div className="absolute -bottom-16 -left-10 w-40 h-40 rounded-full bg-accent/20 blur-3xl pointer-events-none" />
-              <div className="relative flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-3 mr-auto">
-                  <div className="icon-box icon-box-xl icon-box-primary shadow-sm">
-                    <Store className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Your Store</div>
-                    <div className="text-lg sm:text-xl font-bold text-foreground leading-tight">{activeStore?.name}</div>
-                  </div>
+  if (activeStore?.status === 'rejected') {
+    return (
+      <CustomerLayout>
+        <div className="space-y-4 max-w-2xl mx-auto py-6">
+          <StoreStatusCard store={activeStore} />
+          <Card className="p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <Store className="w-6 h-6 text-primary" />
+              <h2 className="text-xl font-bold">Create a New Store</h2>
+            </div>
+            <p className="text-sm text-muted-foreground">Fix the issue mentioned above and resubmit. Your new store will go through review again.</p>
+            <CreateStoreForm
+              name={newName} setName={setNewName} slug={newSlug} setSlug={setNewSlug}
+              desc={newDesc} setDesc={setNewDesc} onCreate={handleCreate} loading={creating}
+            />
+          </Card>
+        </div>
+      </CustomerLayout>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-muted/20 dark:bg-background text-foreground flex flex-col">
+      {/* Standalone Merchant Studio Navigation Bar */}
+      <header className="sticky top-0 z-40 w-full border-b border-border/70 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 shadow-xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="gap-2 text-muted-foreground hover:text-foreground hover:bg-muted/60 -ml-2 text-xs sm:text-sm font-medium"
+            >
+              <Link to="/dashboard">
+                <ArrowLeft className="w-4 h-4" />
+                <span className="hidden sm:inline">Back to DATA360 Portal</span>
+                <span className="sm:hidden">Portal</span>
+              </Link>
+            </Button>
+
+            <div className="h-5 w-[1px] bg-border/80 hidden sm:block" />
+
+            <div className="flex items-center gap-2.5 min-w-0">
+              {activeStore?.logo_url ? (
+                <img
+                  src={activeStore.logo_url}
+                  alt={activeStore?.name}
+                  className="w-8 h-8 rounded-lg object-cover border border-border/80 shrink-0"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold text-xs border border-primary/20 shrink-0">
+                  {activeStore?.name?.charAt(0) || <Store className="w-4 h-4" />}
                 </div>
-                {activeStore && activeStore.status === 'active' && (
-                  <>
-                    <Button size="sm" className="bg-gradient-to-r from-primary to-primary-glow text-primary-foreground border-0 shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all" onClick={() => {
-                      const url = `https://buy-data360.com/store/${activeStore.slug}`;
-                      navigator.clipboard.writeText(url);
-                      toast({ title: 'Link copied' });
-                    }}>
-                      <Copy className="w-4 h-4 mr-2" />Copy Link
-                    </Button>
-                    <Button asChild size="sm" className="bg-gradient-to-r from-accent to-amber text-accent-foreground border-0 shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all">
-                      <a href={`https://buy-data360.com/store/${activeStore.slug}`} target="_blank" rel="noopener noreferrer">
-                        <ExternalLink className="w-4 h-4 mr-2" />View Store
-                      </a>
-                    </Button>
-                  </>
-                )}
+              )}
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-sm truncate max-w-[120px] sm:max-w-[200px] text-foreground">
+                    {activeStore?.name}
+                  </span>
+                  {activeStore?.status === 'active' ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Active
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-600 border border-amber-500/20 shrink-0">
+                      {activeStore?.status}
+                    </span>
+                  )}
+                </div>
+                <div className="text-[11px] text-muted-foreground font-mono hidden md:block truncate">
+                  /store/{activeStore?.slug}
+                </div>
               </div>
             </div>
+          </div>
 
-            {activeStore && (
-              <Tabs value={activeTab} onValueChange={setActiveTab}>
-                <TabsList className="flex flex-wrap h-auto gap-1 p-1.5 bg-gradient-to-r from-primary/5 via-purple/5 to-accent/5 border border-border/50 rounded-xl">
-                  <TabsTrigger value="dashboard" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-primary data-[state=active]:to-primary-glow data-[state=active]:text-primary-foreground data-[state=active]:shadow-md transition-all">Dashboard</TabsTrigger>
-                  <TabsTrigger value="orders" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-success data-[state=active]:to-teal data-[state=active]:text-white data-[state=active]:shadow-md transition-all">Orders</TabsTrigger>
-                  <TabsTrigger value="products" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-amber data-[state=active]:to-accent data-[state=active]:text-white data-[state=active]:shadow-md transition-all">Products</TabsTrigger>
-                  <TabsTrigger value="financial" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-success data-[state=active]:to-primary data-[state=active]:text-white data-[state=active]:shadow-md transition-all">Financial Overview</TabsTrigger>
-                  <TabsTrigger value="transactions" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-teal data-[state=active]:to-info data-[state=active]:text-white data-[state=active]:shadow-md transition-all">Transactions</TabsTrigger>
-                  <TabsTrigger value="analytics" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-purple data-[state=active]:to-primary data-[state=active]:text-white data-[state=active]:shadow-md transition-all">Performance Analytics</TabsTrigger>
-                  <TabsTrigger value="settings" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-foreground/80 data-[state=active]:to-foreground data-[state=active]:text-background data-[state=active]:shadow-md transition-all">Settings</TabsTrigger>
-                </TabsList>
-                <TabsContent value="dashboard"><AnalyticsTab storeId={activeStore.id} mode="overview" /></TabsContent>
-                <TabsContent value="orders"><StoreOrdersTab storeId={activeStore.id} /></TabsContent>
-                <TabsContent value="products"><StoreProductsTab storeId={activeStore.id} /></TabsContent>
-                <TabsContent value="financial"><StoreFinancialTab /></TabsContent>
-                <TabsContent value="transactions"><StoreTransactionsTab storeId={activeStore.id} /></TabsContent>
-                <TabsContent value="analytics"><StoreAnalyticsHub storeId={activeStore.id} /></TabsContent>
-                <TabsContent value="settings"><StoreSettingsTab store={activeStore} onSaved={loadStores} onRestartTour={handleRestartTour} /></TabsContent>
-              </Tabs>
+          <div className="flex items-center gap-2 shrink-0">
+            {activeStore && activeStore.status === 'active' && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 gap-1.5 text-xs font-medium border-border/80 hover:bg-muted/60"
+                  onClick={() => {
+                    const url = `https://buy-data360.com/store/${activeStore.slug}`;
+                    navigator.clipboard.writeText(url);
+                    toast({ title: 'Store link copied!', description: url });
+                  }}
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">Copy Store Link</span>
+                  <span className="md:hidden">Copy</span>
+                </Button>
+                <Button
+                  asChild
+                  size="sm"
+                  className="h-9 gap-1.5 text-xs font-semibold !bg-primary !bg-none text-primary-foreground shadow-sm hover:opacity-95"
+                >
+                  <a href={`https://buy-data360.com/store/${activeStore.slug}`} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">View Live Store</span>
+                    <span className="sm:hidden">Store</span>
+                  </a>
+                </Button>
+              </>
             )}
-          </>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Merchant Studio Workspace */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 w-full flex-1 space-y-6">
+        {activeStore && (activeStore.status === 'pending' || activeStore.status === 'suspended') && (
+          <StoreStatusCard store={activeStore} />
         )}
-      </div>
+
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+          <div className="border-b border-border/70 pb-px overflow-x-auto scrollbar-none">
+            <TabsList className="bg-transparent h-auto p-0 flex gap-1 sm:gap-2 border-0">
+              <TabsTrigger
+                value="dashboard"
+                className="relative pb-3 pt-2 px-3 sm:px-4 rounded-none border-b-2 border-transparent font-medium text-xs sm:text-sm text-muted-foreground transition-all data-[state=active]:border-primary data-[state=active]:text-foreground data-[state=active]:font-semibold data-[state=active]:shadow-none bg-transparent hover:text-foreground"
+              >
+                <TrendingUp className="w-4 h-4 mr-2 inline-block text-primary" />
+                Overview & Insights
+              </TabsTrigger>
+              <TabsTrigger
+                value="products"
+                className="relative pb-3 pt-2 px-3 sm:px-4 rounded-none border-b-2 border-transparent font-medium text-xs sm:text-sm text-muted-foreground transition-all data-[state=active]:border-primary data-[state=active]:text-foreground data-[state=active]:font-semibold data-[state=active]:shadow-none bg-transparent hover:text-foreground"
+              >
+                <ShoppingBag className="w-4 h-4 mr-2 inline-block text-amber-500" />
+                Product Catalog
+              </TabsTrigger>
+              <TabsTrigger
+                value="orders"
+                className="relative pb-3 pt-2 px-3 sm:px-4 rounded-none border-b-2 border-transparent font-medium text-xs sm:text-sm text-muted-foreground transition-all data-[state=active]:border-primary data-[state=active]:text-foreground data-[state=active]:font-semibold data-[state=active]:shadow-none bg-transparent hover:text-foreground"
+              >
+                <ShoppingCart className="w-4 h-4 mr-2 inline-block text-teal-500" />
+                Sales & Orders
+              </TabsTrigger>
+              <TabsTrigger
+                value="financial"
+                className="relative pb-3 pt-2 px-3 sm:px-4 rounded-none border-b-2 border-transparent font-medium text-xs sm:text-sm text-muted-foreground transition-all data-[state=active]:border-primary data-[state=active]:text-foreground data-[state=active]:font-semibold data-[state=active]:shadow-none bg-transparent hover:text-foreground"
+              >
+                <Wallet className="w-4 h-4 mr-2 inline-block text-emerald-500" />
+                Earnings & Payouts
+              </TabsTrigger>
+              <TabsTrigger
+                value="settings"
+                className="relative pb-3 pt-2 px-3 sm:px-4 rounded-none border-b-2 border-transparent font-medium text-xs sm:text-sm text-muted-foreground transition-all data-[state=active]:border-primary data-[state=active]:text-foreground data-[state=active]:font-semibold data-[state=active]:shadow-none bg-transparent hover:text-foreground"
+              >
+                <Store className="w-4 h-4 mr-2 inline-block text-purple-500" />
+                Settings
+              </TabsTrigger>
+            </TabsList>
+          </div>
+
+          <TabsContent value="dashboard" className="m-0 focus-visible:outline-none">
+            <AnalyticsTab storeId={activeStore.id} mode="overview" />
+          </TabsContent>
+          <TabsContent value="products" className="m-0 focus-visible:outline-none">
+            <StoreProductsTab storeId={activeStore.id} />
+          </TabsContent>
+          <TabsContent value="orders" className="m-0 focus-visible:outline-none">
+            <StoreOrdersTab storeId={activeStore.id} />
+          </TabsContent>
+          <TabsContent value="financial" className="m-0 focus-visible:outline-none">
+            <StoreFinancialTab storeId={activeStore.id} />
+          </TabsContent>
+          <TabsContent value="settings" className="m-0 focus-visible:outline-none">
+            <StoreSettingsTab store={activeStore} onSaved={loadStores} onRestartTour={handleRestartTour} />
+          </TabsContent>
+        </Tabs>
+      </main>
+
       {activeStore && activeStore.status !== 'rejected' && activeStore.status !== 'deleted' && (
         <StoreOnboardingTour
           store={activeStore}
@@ -270,7 +381,7 @@ export default function MyStorePage() {
           onCompleted={loadStores}
         />
       )}
-    </CustomerLayout>
+    </div>
   );
 }
 
@@ -1394,9 +1505,105 @@ function RequestStorePayoutCard({ available, hasPending, onDone }: { available: 
   );
 }
 
-function StoreFinancialTab() {
+function StoreFinancialOverviewCards({ wallet }: { wallet: WalletRow | null }) {
+  const available = Number(wallet?.available_balance || 0);
+  const locked = Number(wallet?.locked_balance || 0);
+  const pending = Number(wallet?.pending_balance || 0);
+  const withdrawn = Number(wallet?.withdrawn_balance || 0);
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {/* 1. Available Profit */}
+      <div className="relative overflow-hidden rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/[0.10] via-emerald-500/[0.03] to-transparent p-4 sm:p-5 shadow-xs transition-all hover:shadow-md hover:-translate-y-0.5">
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <Wallet className="w-4 h-4" />
+            </div>
+            <span className="text-[11px] font-semibold tracking-wider uppercase text-emerald-700 dark:text-emerald-400">Available Profit</span>
+          </div>
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 shrink-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Ready
+          </span>
+        </div>
+        <div className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground font-mono mt-2">
+          {formatGHS(available)}
+        </div>
+        <p className="text-[11px] text-muted-foreground mt-2 leading-relaxed">
+          Withdrawable instantly to main wallet or Mobile Money.
+        </p>
+      </div>
+
+      {/* 2. Locked in Review */}
+      <div className="relative overflow-hidden rounded-2xl border border-sky-500/30 bg-gradient-to-br from-sky-500/[0.10] via-sky-500/[0.03] to-transparent p-4 sm:p-5 shadow-xs transition-all hover:shadow-md hover:-translate-y-0.5">
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-lg bg-sky-500/20 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+              <Clock className="w-4 h-4" />
+            </div>
+            <span className="text-[11px] font-semibold tracking-wider uppercase text-sky-700 dark:text-sky-400">Locked in Review</span>
+          </div>
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/20 shrink-0">
+            In Flight
+          </span>
+        </div>
+        <div className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground font-mono mt-2">
+          {formatGHS(locked)}
+        </div>
+        <p className="text-[11px] text-muted-foreground mt-2 leading-relaxed">
+          MoMo payouts currently pending admin or Paystack processing.
+        </p>
+      </div>
+
+      {/* 3. Pending Settlement */}
+      <div className="relative overflow-hidden rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/[0.10] via-amber-500/[0.03] to-transparent p-4 sm:p-5 shadow-xs transition-all hover:shadow-md hover:-translate-y-0.5">
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <ShoppingBag className="w-4 h-4" />
+            </div>
+            <span className="text-[11px] font-semibold tracking-wider uppercase text-amber-700 dark:text-amber-400">Pending Settlement</span>
+          </div>
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/20 shrink-0">
+            In Delivery
+          </span>
+        </div>
+        <div className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground font-mono mt-2">
+          {formatGHS(pending)}
+        </div>
+        <p className="text-[11px] text-muted-foreground mt-2 leading-relaxed">
+          Profit from active orders; automatically settles upon delivery.
+        </p>
+      </div>
+
+      {/* 4. Total Cashed Out */}
+      <div className="relative overflow-hidden rounded-2xl border border-purple-500/30 bg-gradient-to-br from-purple-500/[0.10] via-purple-500/[0.03] to-transparent p-4 sm:p-5 shadow-xs transition-all hover:shadow-md hover:-translate-y-0.5">
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+              <ArrowDownToLine className="w-4 h-4" />
+            </div>
+            <span className="text-[11px] font-semibold tracking-wider uppercase text-purple-700 dark:text-purple-400">Total Cashed Out</span>
+          </div>
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/20 shrink-0">
+            <CheckCircle2 className="w-3 h-3" /> Lifetime
+          </span>
+        </div>
+        <div className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground font-mono mt-2">
+          {formatGHS(withdrawn)}
+        </div>
+        <p className="text-[11px] text-muted-foreground mt-2 leading-relaxed">
+          Cumulative profits successfully sent to wallet or MoMo.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function StoreFinancialTab({ storeId }: { storeId?: string }) {
   const [wallet, setWallet] = useState<WalletRow | null>(null);
   const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([]);
+  const [financeView, setFinanceView] = useState<'payouts' | 'ledger'>('payouts');
 
   const load = useCallback(async () => {
     const [w, payouts, legacy] = await Promise.all([
@@ -1449,7 +1656,7 @@ function StoreFinancialTab() {
     let t: ReturnType<typeof setTimeout> | null = null;
     const refresh = () => { if (t) clearTimeout(t); t = setTimeout(() => load(), 300); };
     const channel = supabase
-      .channel(`store-earnings`)
+      .channel('store-earnings')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'store_wallets' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'store_withdrawals' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'payouts' }, refresh)
@@ -1458,66 +1665,120 @@ function StoreFinancialTab() {
   }, [load]);
 
   return (
-    <div className="space-y-4 mt-4">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <MetricCard label="Available" value={formatGHS(Number(wallet?.available_balance || 0))} icon={Wallet} tone="success" />
-        <MetricCard label="Locked" value={formatGHS(Number(wallet?.locked_balance || 0))} icon={Wallet} tone="info" />
-        <MetricCard label="Pending Settlement" value={formatGHS(Number(wallet?.pending_balance || 0))} icon={Wallet} tone="amber" />
-        <MetricCard label="Withdrawn" value={formatGHS(Number(wallet?.withdrawn_balance || 0))} icon={ArrowDownToLine} tone="purple" />
-      </div>
+    <div className="space-y-6 mt-2">
+      {/* 4 Polished Financial Metric Cards */}
+      <StoreFinancialOverviewCards wallet={wallet} />
+
+      {/* Dual Withdrawal Tile Card */}
       <RequestStorePayoutCard
         available={Number(wallet?.available_balance || 0)}
         hasPending={withdrawals.some(w => w.source === 'payout' && ['pending_approval', 'approved', 'processing'].includes(w.status))}
         onDone={load}
       />
-      <Card className="p-4">
-        <div className="flex items-center justify-between mb-3">
-          <h4 className="text-sm font-semibold">Payout History</h4>
-          <Button size="sm" variant="outline" disabled={!withdrawals.length} onClick={() => {
-            exportRowsToCSV(`store-payouts-${csvTimestamp()}.csv`, withdrawals.map(w => ({
-              date: new Date(w.created_at).toISOString(),
-              amount: Number(w.amount).toFixed(2),
-              momo_number: w.momo_number,
-              momo_name: w.momo_name,
-              network: w.network || '',
-              status: w.status,
-              reference: w.paystack_reference || '',
-              source: w.source,
-              notes: w.admin_notes || '',
-              failure_reason: w.failure_reason || '',
-            })), [
-              { key: 'date', label: 'Date' },
-              { key: 'amount', label: 'Amount (GHS)' },
-              { key: 'momo_number', label: 'MoMo Number' },
-              { key: 'momo_name', label: 'MoMo Name' },
-              { key: 'network', label: 'Network' },
-              { key: 'status', label: 'Status' },
-              { key: 'reference', label: 'Paystack Ref' },
-              { key: 'source', label: 'Source' },
-              { key: 'notes', label: 'Notes' },
-              { key: 'failure_reason', label: 'Failure Reason' },
-            ]);
-          }}>
-            <Download className="w-4 h-4 mr-2" />Export CSV
-          </Button>
+
+      {/* Financial Records: Payouts vs Sales Ledger */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between border-b border-border/70 pb-2">
+          <div className="flex items-center gap-1.5 p-1 bg-muted/60 rounded-lg">
+            <Button
+              type="button"
+              variant={financeView === 'payouts' ? 'secondary' : 'ghost'}
+              size="sm"
+              onClick={() => setFinanceView('payouts')}
+              className="text-xs font-semibold h-8 rounded-md"
+            >
+              Payout History ({withdrawals.length})
+            </Button>
+            {storeId && (
+              <Button
+                type="button"
+                variant={financeView === 'ledger' ? 'secondary' : 'ghost'}
+                size="sm"
+                onClick={() => setFinanceView('ledger')}
+                className="text-xs font-semibold h-8 rounded-md"
+              >
+                Store Sales Ledger
+              </Button>
+            )}
+          </div>
+          {financeView === 'payouts' && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!withdrawals.length}
+              className="text-xs h-8"
+              onClick={() => {
+                exportRowsToCSV(`store-payouts-${csvTimestamp()}.csv`, withdrawals.map(w => ({
+                  date: new Date(w.created_at).toISOString(),
+                  amount: Number(w.amount).toFixed(2),
+                  momo_number: w.momo_number,
+                  momo_name: w.momo_name,
+                  network: w.network || '',
+                  status: w.status,
+                  reference: w.paystack_reference || '',
+                  source: w.source,
+                  notes: w.admin_notes || '',
+                  failure_reason: w.failure_reason || '',
+                })), [
+                  { key: 'date', label: 'Date' },
+                  { key: 'amount', label: 'Amount (GHS)' },
+                  { key: 'momo_number', label: 'MoMo Number' },
+                  { key: 'momo_name', label: 'MoMo Name' },
+                  { key: 'network', label: 'Network' },
+                  { key: 'status', label: 'Status' },
+                  { key: 'reference', label: 'Paystack Ref' },
+                  { key: 'source', label: 'Source' },
+                  { key: 'notes', label: 'Notes' },
+                  { key: 'failure_reason', label: 'Failure Reason' },
+                ]);
+              }}
+            >
+              <Download className="w-3.5 h-3.5 mr-1.5" />Export CSV
+            </Button>
+          )}
         </div>
-        <Table>
-          <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Amount</TableHead><TableHead>MoMo</TableHead><TableHead>Status</TableHead><TableHead>Paystack Ref</TableHead><TableHead>Notes</TableHead></TableRow></TableHeader>
-          <TableBody>
-            {withdrawals.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-sm text-muted-foreground py-8">No payouts yet.</TableCell></TableRow>}
-            {withdrawals.map(w => (
-              <TableRow key={`${w.source}-${w.id}`}>
-                <TableCell className="text-xs">{new Date(w.created_at).toLocaleString()}</TableCell>
-                <TableCell>{formatGHS(Number(w.amount))}</TableCell>
-                <TableCell className="text-xs">{w.momo_number} {w.network && <span className="text-muted-foreground">({w.network})</span>}<br /><span className="text-muted-foreground">{w.momo_name}</span></TableCell>
-                <TableCell><StatusBadge status={w.status} /></TableCell>
-                <TableCell className="text-xs font-mono">{w.paystack_reference || '—'}</TableCell>
-                <TableCell className="text-xs">{w.failure_reason || w.admin_notes || '—'}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Card>
+
+        {financeView === 'payouts' ? (
+          <Card className="p-4 border-border/70">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-[11px] uppercase tracking-wider">Date</TableHead>
+                  <TableHead className="text-[11px] uppercase tracking-wider">Amount</TableHead>
+                  <TableHead className="text-[11px] uppercase tracking-wider">MoMo Account</TableHead>
+                  <TableHead className="text-[11px] uppercase tracking-wider">Status</TableHead>
+                  <TableHead className="text-[11px] uppercase tracking-wider">Paystack Ref</TableHead>
+                  <TableHead className="text-[11px] uppercase tracking-wider">Notes</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {withdrawals.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center text-sm text-muted-foreground py-10">
+                      No payouts requested yet.
+                    </TableCell>
+                  </TableRow>
+                )}
+                {withdrawals.map(w => (
+                  <TableRow key={`${w.source}-${w.id}`}>
+                    <TableCell className="text-xs text-muted-foreground font-mono">{new Date(w.created_at).toLocaleString()}</TableCell>
+                    <TableCell className="font-semibold font-mono text-sm">{formatGHS(Number(w.amount))}</TableCell>
+                    <TableCell className="text-xs">
+                      <div className="font-medium text-foreground">{w.momo_number} {w.network && <span className="text-muted-foreground text-[10px]">({w.network})</span>}</div>
+                      <div className="text-muted-foreground text-[11px]">{w.momo_name}</div>
+                    </TableCell>
+                    <TableCell><StatusBadge status={w.status} /></TableCell>
+                    <TableCell className="text-xs font-mono text-muted-foreground">{w.paystack_reference || '—'}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{w.failure_reason || w.admin_notes || '—'}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Card>
+        ) : storeId ? (
+          <StoreTransactionsTab storeId={storeId} />
+        ) : null}
+      </div>
     </div>
   );
 }
