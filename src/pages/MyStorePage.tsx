@@ -1199,7 +1199,7 @@ function StoreProductsTab({ storeId }: { storeId: string }) {
         <>
           <Tabs value={network} onValueChange={setNetwork} className="mb-3">
             <TabsList>
-              {NETWORK_TABS.map(n => <TabsTrigger key={n.value} value={n.value}>{n.label}</TabsTrigger>
+              {NETWORK_TABS.map(n => <TabsTrigger key={n.value} value={n.value}>{n.label}</TabsTrigger>)}
             </TabsList>
           </Tabs>
 
