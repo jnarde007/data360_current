@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState, useRef } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -39,9 +39,11 @@ export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onC
   const { toast } = useToast();
   const [step, setStep] = useState(initialStep ?? (store.onboarding_step === 8 ? 0 : (store.onboarding_step || 0)));
   const [saving, setSaving] = useState(false);
+  const prevOpenRef = useRef(false);
 
+  // Initialize step ONLY when dialog transitions from closed to open (never on re-renders)
   useEffect(() => {
-    if (open) {
+    if (open && !prevOpenRef.current) {
       if (initialStep !== undefined) {
         setStep(initialStep);
       } else {
@@ -49,9 +51,10 @@ export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onC
         setStep(s === 8 ? 0 : s);
       }
     }
-  }, [open, store.id, initialStep, store.onboarding_step]);
+    prevOpenRef.current = open;
+  }, [open, initialStep]);
 
-  // Mark started_at the first time the tour opens for this store.
+  // Mark started_at the first time the tour opens for this store
   useEffect(() => {
     if (!open) return;
     if (store.onboarding_step && store.onboarding_step > 0) return;
