@@ -6,7 +6,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import {
   PartyPopper, LayoutDashboard, Package, ImageIcon, Phone,
-  ShoppingBag, Wallet, Share2, Sparkles, Copy, ChevronLeft, ChevronRight, X,
+  ShoppingBag, Wallet, Share2, Sparkles, Copy, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 
 interface TourStore {
@@ -237,16 +237,16 @@ export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onC
     <Dialog open={open} onOpenChange={(o) => { if (!o) { persistStep(step); } onOpenChange(o); }}>
       <DialogContent className="sm:max-w-lg p-0 overflow-hidden gap-0">
         <div className="px-6 pt-6 pb-2">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between mb-3 pr-8">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Step {step + 1} of {steps.length}
             </span>
             <button
               type="button"
               onClick={handleSkip}
-              className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
+              className="rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <X className="w-3.5 h-3.5" /> Skip tour
+              Skip tour
             </button>
           </div>
           <Progress value={progressPct} className="h-1.5" />
@@ -275,7 +275,7 @@ export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onC
             </Button>
           )}
           <div className="flex-1" />
-          <Button size="sm" onClick={handleNext} disabled={saving}>
+          <Button size="sm" onClick={handleNext} disabled={saving} className="!text-white">
             {isLast ? 'Finish' : (<>Next <ChevronRight className="w-4 h-4 ml-1" /></>)}
           </Button>
         </div>
