@@ -78,9 +78,9 @@ export default function MyStorePage() {
   const justCreatedStoreIdRef = useRef<string | null>(null);
   const autoTourShownRef = useRef<Set<string>>(new Set());
 
-  const loadStores = useCallback(async () => {
+  const loadStores = useCallback(async (showLoading = true) => {
     if (!user?.id) return;
-    setLoading(true);
+    if (showLoading) setLoading(true);
     const { data } = await supabase.from('stores' as any).select('*').neq('status', 'deleted').order('created_at', { ascending: false });
     const rows = (data as any) || [];
     setStores(rows);
@@ -88,7 +88,7 @@ export default function MyStorePage() {
       const live = rows.find((r: StoreRow) => r.status !== 'rejected');
       setActiveStoreId((live || rows[0]).id);
     }
-    setLoading(false);
+    if (showLoading) setLoading(false);
   }, [user?.id, activeStoreId]);
 
   useEffect(() => { loadStores(); }, [loadStores]);
@@ -98,7 +98,7 @@ export default function MyStorePage() {
     if (!user?.id) return;
     const channel = supabase
       .channel(`my-stores-${user.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `owner_id=eq.${user.id}` }, () => loadStores())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `owner_id=eq.${user.id}` }, () => loadStores(false))
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [user?.id, loadStores]);
@@ -546,7 +546,7 @@ export default function MyStorePage() {
         <StoreOnboardingTour store={activeStore} open={tourOpen} initialStep={tourStep}
           onOpenChange={setTourOpen}
           onNavigate={(tab) => { setActiveTab(tab); setTourOpen(false); }}
-          onCompleted={loadStores}
+          onCompleted={() => loadStores(false)}
         />
       )}
     </div>
