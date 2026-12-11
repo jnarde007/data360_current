@@ -1,4 +1,4 @@
-﻿import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { CustomerLayout } from '@/components/CustomerLayout';
 import { useAuth } from '@/contexts/AuthContext';
@@ -18,7 +18,7 @@ import { StoreOnboardingTour } from '@/components/store/StoreOnboardingTour';
 import { exportRowsToCSV, csvTimestamp } from '@/lib/csv-export';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Line, LineChart, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis, CartesianGrid, Bar, BarChart, Pie, PieChart, Cell, Legend, Area, AreaChart } from 'recharts';
 
@@ -64,7 +64,6 @@ function periodRange(period: string, from?: string, to?: string): { from: Date; 
 export default function MyStorePage() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [stores, setStores] = useState<StoreRow[]>([]);
   const [activeStoreId, setActiveStoreId] = useState<string>('');
@@ -421,129 +420,129 @@ export default function MyStorePage() {
 
           <div className="py-4 space-y-2">
             {/* Store Settings */}
-            <button
-              type="button"
-              onClick={() => {
-                setMoreOpen(false);
-                setActiveTab('settings');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className={`w-full flex items-center gap-3 p-3 rounded-xl text-left transition-colors cursor-pointer ${
-                activeTab === 'settings' ? 'bg-primary/10 text-primary font-semibold' : 'hover:bg-muted text-foreground'
-              }`}
-            >
-              <div className="w-9 h-9 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-                <Store className="w-4 h-4" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-semibold">Store Settings</div>
-                <div className="text-xs text-muted-foreground">Logo, banner, WhatsApp contact & AFA pricing</div>
-              </div>
-            </button>
-
-            {/* Copy Store Link (Cross-device safe with PWA & iOS fallback) */}
-            {activeStore && (
+            <SheetClose asChild>
               <button
                 type="button"
                 onClick={() => {
-                  const url = `https://buy-data360.com/store/${activeStore.slug}`;
-                  try {
-                    if (navigator.clipboard && window.isSecureContext) {
-                      navigator.clipboard.writeText(url)
-                        .then(() => toast({ title: 'Store link copied!', description: url }))
-                        .catch(() => {
-                          const ta = document.createElement('textarea');
-                          ta.value = url;
-                          document.body.appendChild(ta);
-                          ta.select();
-                          document.execCommand('copy');
-                          document.body.removeChild(ta);
-                          toast({ title: 'Store link copied!', description: url });
-                        });
-                    } else {
-                      const ta = document.createElement('textarea');
-                      ta.value = url;
-                      document.body.appendChild(ta);
-                      ta.select();
-                      document.execCommand('copy');
-                      document.body.removeChild(ta);
-                      toast({ title: 'Store link copied!', description: url });
-                    }
-                  } catch {
-                    toast({ title: 'Store Link', description: url });
-                  }
-                  setMoreOpen(false);
+                  setActiveTab('settings');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-foreground transition-colors cursor-pointer"
+                className={`w-full flex items-center gap-3 p-3 rounded-xl text-left transition-colors cursor-pointer ${
+                  activeTab === 'settings' ? 'bg-primary/10 text-primary font-semibold' : 'hover:bg-muted text-foreground'
+                }`}
               >
-                <div className="w-9 h-9 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                  <Copy className="w-4 h-4" />
+                <div className="w-9 h-9 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                  <Store className="w-4 h-4" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold">Copy Store Link</div>
-                  <div className="text-xs text-muted-foreground">Share your store link with customers</div>
+                  <div className="text-sm font-semibold">Store Settings</div>
+                  <div className="text-xs text-muted-foreground">Logo, banner, WhatsApp contact & AFA pricing</div>
                 </div>
               </button>
+            </SheetClose>
+
+            {/* Copy Store Link (Cross-device safe with PWA & iOS fallback) */}
+            {activeStore && (
+              <SheetClose asChild>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = `${window.location.origin}/store/${encodeURIComponent(activeStore.slug)}`;
+                    try {
+                      if (navigator.clipboard && window.isSecureContext) {
+                        navigator.clipboard.writeText(url)
+                          .then(() => toast({ title: 'Store link copied!', description: url }))
+                          .catch(() => {
+                            const ta = document.createElement('textarea');
+                            ta.value = url;
+                            document.body.appendChild(ta);
+                            ta.select();
+                            document.execCommand('copy');
+                            document.body.removeChild(ta);
+                            toast({ title: 'Store link copied!', description: url });
+                          });
+                      } else {
+                        const ta = document.createElement('textarea');
+                        ta.value = url;
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(ta);
+                        toast({ title: 'Store link copied!', description: url });
+                      }
+                    } catch {
+                      toast({ title: 'Store Link', description: url });
+                    }
+                  }}
+                  className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-foreground transition-colors cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                    <Copy className="w-4 h-4" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-semibold">Copy Store Link</div>
+                    <div className="text-xs text-muted-foreground">Share your store link with customers</div>
+                  </div>
+                </button>
+              </SheetClose>
             )}
 
             {/* View Live Store (Reliable on iOS/Android/PWA) */}
             {activeStore && (
-              <button
-                type="button"
-                onClick={() => {
-                  const url = `https://buy-data360.com/store/${activeStore.slug}`;
-                  setMoreOpen(false);
-                  window.open(url, '_blank', 'noopener,noreferrer');
-                }}
-                className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-foreground transition-colors cursor-pointer"
-              >
-                <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <ExternalLink className="w-4 h-4" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold">View Live Store</div>
-                  <div className="text-xs text-muted-foreground">Open your customer-facing store ↗</div>
-                </div>
-              </button>
+              <SheetClose asChild>
+                <a
+                  href={`/store/${encodeURIComponent(activeStore.slug)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-foreground transition-colors cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <ExternalLink className="w-4 h-4" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-semibold">View Live Store</div>
+                    <div className="text-xs text-muted-foreground">Open your customer-facing store ↗</div>
+                  </div>
+                </a>
+              </SheetClose>
             )}
 
             {/* Store Setup Tutorial */}
-            <button
-              type="button"
-              onClick={() => {
-                setMoreOpen(false);
-                setTimeout(() => handleRestartTour(), 150);
-              }}
-              className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-foreground transition-colors cursor-pointer"
-            >
-              <div className="w-9 h-9 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                <GraduationCap className="w-4 h-4" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-semibold">Store Setup Tutorial</div>
-                <div className="text-xs text-muted-foreground">Replay the step-by-step setup walkthrough</div>
-              </div>
-            </button>
+            <SheetClose asChild>
+              <button
+                type="button"
+                onClick={() => {
+                  window.setTimeout(handleRestartTour, 350);
+                }}
+                className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-foreground transition-colors cursor-pointer"
+              >
+                <div className="w-9 h-9 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <GraduationCap className="w-4 h-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold">Store Setup Tutorial</div>
+                  <div className="text-xs text-muted-foreground">Replay the step-by-step setup walkthrough</div>
+                </div>
+              </button>
+            </SheetClose>
 
             <div className="h-px bg-border/60 my-2" />
 
-            {/* Back to Portal (Synchronous navigate for PWAs & mobile) */}
-            <button
-              type="button"
-              onClick={() => {
-                setMoreOpen(false);
-                navigate('/dashboard');
-              }}
-              className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-            >
-              <div className="w-9 h-9 rounded-lg bg-muted text-muted-foreground flex items-center justify-center shrink-0">
-                <ArrowLeft className="w-4 h-4" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-semibold">Back to DATA360 Portal</div>
-                <div className="text-xs text-muted-foreground">Return to main customer dashboard</div>
-              </div>
-            </button>
+            {/* Back to Portal */}
+            <SheetClose asChild>
+              <Link
+                to="/dashboard"
+                className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              >
+                <div className="w-9 h-9 rounded-lg bg-muted text-muted-foreground flex items-center justify-center shrink-0">
+                  <ArrowLeft className="w-4 h-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold">Back to DATA360 Portal</div>
+                  <div className="text-xs text-muted-foreground">Return to main customer dashboard</div>
+                </div>
+              </Link>
+            </SheetClose>
           </div>
         </SheetContent>
       </Sheet>

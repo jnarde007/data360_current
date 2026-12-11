@@ -61,7 +61,7 @@ export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onC
     supabase.from('stores' as any).update({ onboarding_started_at: new Date().toISOString() }).eq('id', store.id).then(() => {});
   }, [open, store.id]);
 
-  const storeUrl = `https://buy-data360.com/store/${store.slug}`;
+  const storeUrl = `${window.location.origin}/store/${encodeURIComponent(store.slug)}`;
 
   const steps: Step[] = useMemo(() => [
     {
