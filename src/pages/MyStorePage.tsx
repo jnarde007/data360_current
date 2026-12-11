@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { CustomerLayout } from '@/components/CustomerLayout';
 import { useAuth } from '@/contexts/AuthContext';
