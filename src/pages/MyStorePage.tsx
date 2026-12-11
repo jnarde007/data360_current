@@ -13,11 +13,12 @@ import { Progress } from '@/components/ui/progress';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { formatGHS } from '@/lib/utils';
-import { Store, ArrowLeft, Plus, Copy, ExternalLink, TrendingUp, ShoppingBag, Wallet, Users, Loader2, Eye, ArrowDownToLine, Upload, MousePointerClick, ShoppingCart, CheckCircle2, Clock, AlertTriangle, XCircle, PauseCircle, Download, GraduationCap } from 'lucide-react';
+import { Store, Menu, ArrowLeft, Plus, Copy, ExternalLink, TrendingUp, ShoppingBag, Wallet, Users, Loader2, Eye, ArrowDownToLine, Upload, MousePointerClick, ShoppingCart, CheckCircle2, Clock, AlertTriangle, XCircle, PauseCircle, Download, GraduationCap } from 'lucide-react';
 import { StoreOnboardingTour } from '@/components/store/StoreOnboardingTour';
 import { exportRowsToCSV, csvTimestamp } from '@/lib/csv-export';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Line, LineChart, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis, CartesianGrid, Bar, BarChart, Pie, PieChart, Cell, Legend, Area, AreaChart } from 'recharts';
 
@@ -72,6 +73,7 @@ export default function MyStorePage() {
   const [newDesc, setNewDesc] = useState('');
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [tourOpen, setTourOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const justCreatedStoreIdRef = useRef<string | null>(null);
   const autoTourShownRef = useRef<Set<string>>(new Set());
 
@@ -372,7 +374,7 @@ export default function MyStorePage() {
         </Tabs>
       </main>
 
-            {/* Mobile Bottom Navigation Bar */}
+                  {/* Mobile Bottom Navigation Bar: 4 Tabs + More Drawer */}
       <nav
         aria-label="Merchant mobile quick navigation"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85 border-t border-border/70 px-2 pt-1.5 shadow-lg"
@@ -384,7 +386,6 @@ export default function MyStorePage() {
             { id: 'products', label: 'Products', icon: ShoppingBag },
             { id: 'orders', label: 'Orders', icon: ShoppingCart },
             { id: 'financial', label: 'Earnings', icon: Wallet },
-            { id: 'settings', label: 'Settings', icon: Store },
           ].map(item => {
             const active = activeTab === item.id;
             return (
@@ -406,8 +407,145 @@ export default function MyStorePage() {
               </button>
             );
           })}
+
+          {/* 5th Button: More (☰) Drawer */}
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            className={`flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-[10px] font-medium transition-colors ${
+              activeTab === 'settings'
+                ? 'text-primary font-semibold bg-primary/10'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Menu className="w-5 h-5" strokeWidth={activeTab === 'settings' ? 2.2 : 1.8} />
+            <span>More</span>
+          </button>
         </div>
       </nav>
+
+      {/* Mobile More Sheet / Drawer */}
+      <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+        <SheetContent side="bottom" className="rounded-t-2xl p-4 sm:p-6 max-h-[85vh] overflow-y-auto z-50">
+          <SheetHeader className="text-left pb-3 border-b border-border/60">
+            <div className="flex items-center gap-3">
+              {activeStore?.logo_url ? (
+                <img
+                  src={activeStore.logo_url}
+                  alt={activeStore.name}
+                  className="w-10 h-10 rounded-xl object-cover border border-border/80 shrink-0"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold text-sm border border-primary/20 shrink-0">
+                  {activeStore?.name?.charAt(0) || <Store className="w-5 h-5" />}
+                </div>
+              )}
+              <div className="min-w-0">
+                <SheetTitle className="text-base font-bold truncate text-foreground">{activeStore?.name}</SheetTitle>
+                <p className="text-xs text-muted-foreground font-mono truncate">/store/{activeStore?.slug}</p>
+              </div>
+            </div>
+          </SheetHeader>
+
+          <div className="py-4 space-y-2">
+            {/* Store Settings */}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('settings');
+                setMoreOpen(false);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className={`w-full flex items-center gap-3 p-3 rounded-xl text-left transition-colors ${
+                activeTab === 'settings' ? 'bg-primary/10 text-primary font-semibold' : 'hover:bg-muted text-foreground'
+              }`}
+            >
+              <div className="w-9 h-9 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                <Store className="w-4 h-4" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-semibold">Store Settings</div>
+                <div className="text-xs text-muted-foreground">Logo, banner, WhatsApp contact & AFA pricing</div>
+              </div>
+            </button>
+
+            {/* Quick Link sharing */}
+            {activeStore && activeStore.status === 'active' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = `https://buy-data360.com/store/${activeStore.slug}`;
+                    navigator.clipboard.writeText(url);
+                    toast({ title: 'Store link copied!', description: url });
+                    setMoreOpen(false);
+                  }}
+                  className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-foreground transition-colors"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                    <Copy className="w-4 h-4" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-semibold">Copy Store Link</div>
+                    <div className="text-xs text-muted-foreground">Share your store link with customers</div>
+                  </div>
+                </button>
+
+                <a
+                  href={`https://buy-data360.com/store/${activeStore.slug}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMoreOpen(false)}
+                  className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-foreground transition-colors"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <ExternalLink className="w-4 h-4" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-semibold">View Live Store</div>
+                    <div className="text-xs text-muted-foreground">Open your customer-facing store ↗</div>
+                  </div>
+                </a>
+              </>
+            )}
+
+            {/* Replay Tutorial */}
+            <button
+              type="button"
+              onClick={() => {
+                setMoreOpen(false);
+                handleRestartTour();
+              }}
+              className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-foreground transition-colors"
+            >
+              <div className="w-9 h-9 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <GraduationCap className="w-4 h-4" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-semibold">Store Setup Tutorial</div>
+                <div className="text-xs text-muted-foreground">Replay the step-by-step setup walkthrough</div>
+              </div>
+            </button>
+
+            <div className="h-px bg-border/60 my-2" />
+
+            {/* Back to Portal */}
+            <Link
+              to="/dashboard"
+              onClick={() => setMoreOpen(false)}
+              className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <div className="w-9 h-9 rounded-lg bg-muted text-muted-foreground flex items-center justify-center shrink-0">
+                <ArrowLeft className="w-4 h-4" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-semibold">Back to DATA360 Portal</div>
+                <div className="text-xs text-muted-foreground">Return to main customer dashboard</div>
+              </div>
+            </Link>
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {activeStore && activeStore.status !== 'rejected' && activeStore.status !== 'deleted' && (
         <StoreOnboardingTour
