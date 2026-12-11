@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -24,6 +24,7 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   onNavigate?: (tab: string) => void;
   onCompleted?: () => void;
+  initialStep?: number;
 }
 
 type Step = {
@@ -34,13 +35,21 @@ type Step = {
   cta?: { label: string; tab?: string; action?: 'copy-link' | 'finish' };
 };
 
-export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onCompleted }: Props) {
+export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onCompleted, initialStep }: Props) {
   const { toast } = useToast();
-  const startStep = Math.min(Math.max(store.onboarding_step || 0, 0), 8);
-  const [step, setStep] = useState(startStep);
+  const [step, setStep] = useState(initialStep ?? (store.onboarding_step === 8 ? 0 : (store.onboarding_step || 0)));
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { if (open) setStep(Math.min(Math.max(store.onboarding_step || 0, 0), 8)); }, [open, store.id]);
+  useEffect(() => {
+    if (open) {
+      if (initialStep !== undefined) {
+        setStep(initialStep);
+      } else {
+        const s = Math.min(Math.max(store.onboarding_step || 0, 0), 8);
+        setStep(s === 8 ? 0 : s);
+      }
+    }
+  }, [open, store.id, initialStep, store.onboarding_step]);
 
   // Mark started_at the first time the tour opens for this store.
   useEffect(() => {

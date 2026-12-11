@@ -73,6 +73,7 @@ export default function MyStorePage() {
   const [newDesc, setNewDesc] = useState('');
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [tourOpen, setTourOpen] = useState(false);
+  const [tourStep, setTourStep] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
   const justCreatedStoreIdRef = useRef<string | null>(null);
   const autoTourShownRef = useRef<Set<string>>(new Set());
@@ -163,11 +164,15 @@ export default function MyStorePage() {
     return () => clearTimeout(t);
   }, [loading, activeStore?.id, activeStore?.status, activeStore?.onboarding_completed]);
 
-  const handleRestartTour = useCallback(() => {
+    const handleRestartTour = useCallback(() => {
     if (activeStore?.id) {
-      try { window.localStorage.removeItem(`store_tour_seen_v1:${activeStore.id}`); } catch { /* noop */ }
+      try {
+        window.localStorage.removeItem(`store_tour_seen_v1:${activeStore.id}`);
+        window.localStorage.removeItem(`store_tour_done_v1:${activeStore.id}`);
+      } catch { /* noop */ }
       autoTourShownRef.current.delete(activeStore.id);
     }
+    setTourStep(0);
     setTourOpen(true);
   }, [activeStore?.id]);
 
@@ -275,38 +280,7 @@ export default function MyStorePage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {activeStore && activeStore.status === 'active' && (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-9 gap-1.5 text-xs font-medium border-border/80 hover:bg-muted/60"
-                  onClick={() => {
-                    const url = `https://buy-data360.com/store/${activeStore.slug}`;
-                    navigator.clipboard.writeText(url);
-                    toast({ title: 'Store link copied!', description: url });
-                  }}
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">Copy Store Link</span>
-                  <span className="md:hidden">Copy</span>
-                </Button>
-                <Button
-                  asChild
-                  size="sm"
-                  className="h-9 gap-1.5 text-xs font-semibold !bg-primary !bg-none text-primary-foreground shadow-sm hover:opacity-95"
-                >
-                  <a href={`https://buy-data360.com/store/${activeStore.slug}`} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">View Live Store</span>
-                    <span className="sm:hidden">Store</span>
-                  </a>
-                </Button>
-              </>
-            )}
           </div>
-        </div>
       </header>
 
       {/* Main Merchant Studio Workspace */}
@@ -512,10 +486,7 @@ export default function MyStorePage() {
             {/* Replay Tutorial */}
             <button
               type="button"
-              onClick={() => {
-                setMoreOpen(false);
-                handleRestartTour();
-              }}
+              onClick={() => { setMoreOpen(false); setTimeout(() => handleRestartTour(), 150); }}
               className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-foreground transition-colors"
             >
               <div className="w-9 h-9 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
@@ -548,9 +519,7 @@ export default function MyStorePage() {
       </Sheet>
 
       {activeStore && activeStore.status !== 'rejected' && activeStore.status !== 'deleted' && (
-        <StoreOnboardingTour
-          store={activeStore}
-          open={tourOpen}
+        <StoreOnboardingTour store={activeStore} open={tourOpen} initialStep={tourStep}
           onOpenChange={setTourOpen}
           onNavigate={(tab) => { setActiveTab(tab); setTourOpen(false); }}
           onCompleted={loadStores}
