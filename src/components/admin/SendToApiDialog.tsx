@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, Zap } from 'lucide-react';
+import { Loader2, Zap, CheckCircle2 } from 'lucide-react';
 
 export interface TargetOrder {
   id: string;
@@ -31,71 +31,28 @@ interface SendToApiDialogProps {
   loading?: boolean;
 }
 
-interface ProviderOption {
-  id: string;
-  provider: string;
-  label: string;
-  badge: string;
-  defaultBundle: string;
-  desc: string;
-}
-
-const MTN_OPTIONS: ProviderOption[] = [
-  {
-    id: 'powertop_mtn1',
-    provider: 'PowerTop',
-    label: 'POWER GH TOP',
-    badge: 'Tier 1 (mtn1)',
-    defaultBundle: 'mtn1',
-    desc: 'Automated dispatch via powergh.top (MTN Tier 1)',
-  },
-  {
-    id: 'powertop_mtn2',
-    provider: 'PowerTop',
-    label: 'POWER GH TOP',
-    badge: 'Tier 2 (mtn2)',
-    defaultBundle: 'mtn2',
-    desc: 'Automated dispatch via powergh.top (MTN Tier 2)',
-  },
-  {
-    id: 'powertop_mtn3',
-    provider: 'PowerTop',
-    label: 'POWER GH TOP',
-    badge: 'Tier 3 (mtn3)',
-    defaultBundle: 'mtn3',
-    desc: 'Automated dispatch via powergh.top (MTN Tier 3)',
-  },
-  {
-    id: 'iget_mtnup2u',
-    provider: 'iGet',
-    label: 'iGet',
-    badge: 'UP2U (mtnup2u)',
-    defaultBundle: 'mtnup2u',
-    desc: 'iGet UP2U automated API',
-  },
+const MTN_OPTIONS = [
+  { id: 'PowerTop', label: 'POWER GH TOP', badge: 'Tier 1 (mtn1)', defaultBundle: 'mtn1', desc: 'Cheapest 1GB–8GB wholesale rate (UP2U line)' },
+  { id: 'PowerTop-2', label: 'POWER GH TOP', badge: 'Tier 2 (mtn2)', defaultBundle: 'mtn2', desc: 'Direct agent line — works for unverified numbers' },
+  { id: 'PowerTop-3', label: 'POWER GH TOP', badge: 'Tier 3 (mtn3)', defaultBundle: 'mtn3', desc: 'Alternative direct route — bypasses UP2U restrictions' },
+  { id: 'iGet', label: 'iGet', badge: 'UP2U (mtnup2u)', defaultBundle: 'mtnup2u', desc: 'Cheapest 10GB+ wholesale rate (Requires verified beneficiary)' },
 ];
 
-const OTHER_OPTIONS: Record<string, ProviderOption[]> = {
-  Telecel: [
-    {
-      id: 'iget_telecel',
-      provider: 'iGet',
-      label: 'iGet',
-      badge: 'Telecel Data',
-      defaultBundle: 'Telecel-5959',
-      desc: 'Telecel bundle via iGet automated API',
-    },
-  ],
-  AirtelTigo: [
-    {
-      id: 'iget_at',
-      provider: 'iGet',
-      label: 'iGet',
-      badge: 'AirtelTigo Data',
-      defaultBundle: 'AT-ishare',
-      desc: 'AirtelTigo bundle via iGet automated API',
-    },
-  ],
+const OTHER_NETWORKS: Record<string, { provider: string; label: string; badge: string; defaultBundle: string; desc: string }> = {
+  Telecel: {
+    provider: 'iGet',
+    label: 'iGet',
+    badge: 'Telecel-5959',
+    defaultBundle: 'Telecel-5959',
+    desc: 'Direct automated dispatch to iGet Telecel API',
+  },
+  AirtelTigo: {
+    provider: 'iGet',
+    label: 'iGet',
+    badge: 'AT-ishare',
+    defaultBundle: 'AT-ishare',
+    desc: 'Direct automated dispatch to iGet AirtelTigo API',
+  },
 };
 
 export const SendToApiDialog: React.FC<SendToApiDialogProps> = ({
@@ -108,97 +65,135 @@ export const SendToApiDialog: React.FC<SendToApiDialogProps> = ({
   const isBulk = orders.length > 1;
   const singleOrder = orders[0];
   const network = singleOrder?.network || 'MTN';
+  const isMtn = network === 'MTN';
 
-  const options = network === 'MTN'
-    ? MTN_OPTIONS
-    : OTHER_OPTIONS[network] || [MTN_OPTIONS[0]];
-
-  const [selectedOptionId, setSelectedOptionId] = useState<string>(options[0]?.id || 'powertop_mtn1');
+  const [selectedMtnOption, setSelectedMtnOption] = useState<string>('PowerTop');
 
   useEffect(() => {
     if (open) {
-      setSelectedOptionId(options[0]?.id || 'powertop_mtn1');
+      setSelectedMtnOption('PowerTop');
     }
-  }, [open, network]);
-
-  const currentOption = options.find(o => o.id === selectedOptionId) || options[0];
+  }, [open, singleOrder]);
 
   const handleConfirm = async () => {
-    if (!currentOption) return;
-    await onConfirm(currentOption.provider, currentOption.defaultBundle);
+    if (isMtn) {
+      const opt = MTN_OPTIONS.find(o => o.id === selectedMtnOption) || MTN_OPTIONS[0];
+      const provider = opt.id.startsWith('PowerTop') ? 'PowerTop' : opt.id;
+      await onConfirm(provider, opt.defaultBundle);
+    } else {
+      const dedicated = OTHER_NETWORKS[network] || OTHER_NETWORKS.Telecel;
+      await onConfirm(dedicated.provider, dedicated.defaultBundle);
+    }
   };
+
+  const dedicatedOther = OTHER_NETWORKS[network];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Zap className="w-5 h-5 text-primary" />
-            {isBulk ? `Send ${orders.length} orders to API` : `Send ${singleOrder?.short_id || 'Order'} to API`}
-          </DialogTitle>
-          <DialogDescription>
-            Select the provider and service tier to dispatch this order through.
-          </DialogDescription>
-        </DialogHeader>
-
-        {!isBulk && singleOrder && (
-          <div className="bg-muted/40 rounded-lg p-3 text-xs space-y-1.5 border border-border/50">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Order:</span>
-              <span className="font-mono font-medium">{singleOrder.short_id}</span>
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+              <Zap className="w-4 h-4" />
             </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Recipient:</span>
-              <span className="font-mono font-medium">{singleOrder.recipient_phone}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Network & Package:</span>
-              <span className="font-medium">{singleOrder.network} {singleOrder.bundle_size || ''}</span>
+            <div>
+              <DialogTitle className="text-lg">
+                {isBulk ? `Send ${orders.length} orders to API` : `Send ${singleOrder?.short_id || 'Order'} to API`}
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                {isBulk
+                  ? `Dispatching ${orders.length} ${network} orders directly to wholesale supplier.`
+                  : `Recipient: ${singleOrder?.recipient_phone} • ${network} ${singleOrder?.bundle_size || ''}`}
+              </DialogDescription>
             </div>
           </div>
-        )}
+        </DialogHeader>
 
-        <div className="space-y-3 py-2">
-          <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Select Service Tier
-          </Label>
-
-          <RadioGroup value={selectedOptionId} onValueChange={setSelectedOptionId} className="space-y-2">
-            {options.map((opt) => {
-              const isSelected = selectedOptionId === opt.id;
-              return (
-                <label
-                  key={opt.id}
-                  htmlFor={opt.id}
-                  className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
-                    isSelected
-                      ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                      : 'border-border/60 hover:bg-muted/30'
-                  }`}
-                >
-                  <RadioGroupItem value={opt.id} id={opt.id} className="mt-0.5" />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-sm text-foreground">{opt.label}</span>
-                      <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-mono">
-                        {opt.badge}
-                      </Badge>
+        <div className="py-2 space-y-4">
+          {isMtn ? (
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Select MTN Service Tier
+              </Label>
+              <RadioGroup
+                value={selectedMtnOption}
+                onValueChange={setSelectedMtnOption}
+                className="space-y-2"
+              >
+                {MTN_OPTIONS.map(opt => (
+                  <label
+                    key={opt.id}
+                    className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-all ${
+                      selectedMtnOption === opt.id
+                        ? 'border-primary bg-primary/5 shadow-sm'
+                        : 'border-border/60 hover:bg-muted/40'
+                    }`}
+                  >
+                    <RadioGroupItem value={opt.id} className="mt-1" />
+                    <div className="flex-1 space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-medium">{opt.label}</span>
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-mono">
+                          {opt.badge}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground">{opt.desc}</p>
                     </div>
-                    <p className="text-xs text-muted-foreground mt-0.5">{opt.desc}</p>
+                  </label>
+                ))}
+              </RadioGroup>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Target Supplier
+              </Label>
+              <div className="flex items-start gap-3 p-3.5 rounded-lg border border-primary/40 bg-primary/5">
+                <CheckCircle2 className="w-5 h-5 text-primary mt-0.5 shrink-0" />
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold">{dedicatedOther?.label || 'iGet'}</span>
+                    <Badge variant="secondary" className="text-[10px] font-mono">
+                      {dedicatedOther?.badge || 'Dedicated Route'}
+                    </Badge>
                   </div>
-                </label>
-              );
-            })}
-          </RadioGroup>
+                  <p className="text-xs text-muted-foreground">
+                    {dedicatedOther?.desc || 'Automatically dispatches straight to supplier API.'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         <DialogFooter className="gap-2 sm:gap-0">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={loading}
+          >
             Cancel
           </Button>
-          <Button onClick={handleConfirm} disabled={loading} className="gap-2">
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
-            Send via {currentOption.badge}
+          <Button
+            type="button"
+            onClick={handleConfirm}
+            disabled={loading}
+            className="gap-2"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Submitting...
+              </>
+            ) : (
+              <>
+                <Zap className="w-4 h-4" />
+                {isMtn
+                  ? `Send to ${selectedMtnOption.startsWith('PowerTop') ? 'POWER GH TOP' : 'iGet'}`
+                  : `Send to ${dedicatedOther?.label || 'iGet'}`}
+              </>
+            )}
           </Button>
         </DialogFooter>
       </DialogContent>
