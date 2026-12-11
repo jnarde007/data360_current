@@ -260,7 +260,7 @@ export default function MyStorePage() {
               )}
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-sm truncate max-w-[120px] sm:max-w-[200px] text-foreground">
+                  <span className="font-semibold text-sm truncate max-w-[140px] sm:max-w-[240px] text-foreground">
                     {activeStore?.name}
                   </span>
                   {activeStore?.status === 'active' ? (
@@ -280,7 +280,19 @@ export default function MyStorePage() {
             </div>
           </div>
 
+          {/* Desktop 3-Lines (☰) Store Menu Button */}
+          <div className="hidden md:flex items-center gap-2 shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setMoreOpen(true)}
+              className="h-9 gap-2 text-xs font-semibold border-border/80 hover:bg-muted/60 rounded-xl"
+            >
+              <Menu className="w-4 h-4" />
+              <span>Store Menu</span>
+            </Button>
           </div>
+        </div>
       </header>
 
       {/* Main Merchant Studio Workspace */}
@@ -290,7 +302,7 @@ export default function MyStorePage() {
         )}
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <div className="hidden md:block border-b border-border/70 pb-px overflow-x-auto scrollbar-none">
+          <div className="hidden md:flex items-center justify-between border-b border-border/70 pb-px">
             <TabsList className="bg-transparent h-auto p-0 flex gap-1 sm:gap-2 border-0">
               <TabsTrigger
                 value="dashboard"
@@ -320,14 +332,26 @@ export default function MyStorePage() {
                 <Wallet className="w-4 h-4 mr-2 inline-block text-emerald-500" />
                 Earnings & Payouts
               </TabsTrigger>
-              <TabsTrigger
-                value="settings"
-                className="relative pb-3 pt-2 px-3 sm:px-4 rounded-none border-b-2 border-transparent font-medium text-xs sm:text-sm text-muted-foreground transition-all data-[state=active]:border-primary data-[state=active]:text-foreground data-[state=active]:font-semibold data-[state=active]:shadow-none bg-transparent hover:text-foreground"
-              >
-                <Store className="w-4 h-4 mr-2 inline-block text-purple-500" />
-                Settings
-              </TabsTrigger>
+              {activeTab === 'settings' && (
+                <TabsTrigger
+                  value="settings"
+                  className="relative pb-3 pt-2 px-3 sm:px-4 rounded-none border-b-2 border-primary font-semibold text-xs sm:text-sm text-foreground bg-transparent"
+                >
+                  <Store className="w-4 h-4 mr-2 inline-block text-purple-500" />
+                  Store Settings
+                </TabsTrigger>
+              )}
             </TabsList>
+
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setMoreOpen(true)}
+              className="gap-2 text-xs font-semibold text-muted-foreground hover:text-foreground mb-1"
+            >
+              <Menu className="w-4 h-4" />
+              <span>More Options</span>
+            </Button>
           </div>
 
           <TabsContent value="dashboard" className="m-0 focus-visible:outline-none">
@@ -400,7 +424,7 @@ export default function MyStorePage() {
 
       {/* Mobile More Sheet / Drawer */}
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-        <SheetContent side="bottom" className="rounded-t-2xl p-4 sm:p-6 max-h-[85vh] overflow-y-auto z-50">
+        <SheetContent side="right" className="w-full sm:max-w-md p-4 sm:p-6 h-full overflow-y-auto z-50">
           <SheetHeader className="text-left pb-3 border-b border-border/60">
             <div className="flex items-center gap-3">
               {activeStore?.logo_url ? (
