@@ -308,13 +308,13 @@ export default function MyStorePage() {
       </header>
 
       {/* Main Merchant Studio Workspace */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 w-full flex-1 space-y-6">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 w-full flex-1 space-y-6 pb-24 md:pb-8">
         {activeStore && (activeStore.status === 'pending' || activeStore.status === 'suspended') && (
           <StoreStatusCard store={activeStore} />
         )}
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <div className="border-b border-border/70 pb-px overflow-x-auto scrollbar-none">
+          <div className="hidden md:block border-b border-border/70 pb-px overflow-x-auto scrollbar-none">
             <TabsList className="bg-transparent h-auto p-0 flex gap-1 sm:gap-2 border-0">
               <TabsTrigger
                 value="dashboard"
@@ -371,6 +371,43 @@ export default function MyStorePage() {
           </TabsContent>
         </Tabs>
       </main>
+
+            {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Merchant mobile quick navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85 border-t border-border/70 px-2 pt-1.5 shadow-lg"
+        style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
+      >
+        <div className="grid grid-cols-5 max-w-md mx-auto">
+          {[
+            { id: 'dashboard', label: 'Overview', icon: TrendingUp },
+            { id: 'products', label: 'Products', icon: ShoppingBag },
+            { id: 'orders', label: 'Orders', icon: ShoppingCart },
+            { id: 'financial', label: 'Earnings', icon: Wallet },
+            { id: 'settings', label: 'Settings', icon: Store },
+          ].map(item => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(item.id);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className={`flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-[10px] font-medium transition-colors ${
+                  active
+                    ? 'text-primary font-semibold bg-primary/10'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <item.icon className="w-5 h-5" strokeWidth={active ? 2.2 : 1.8} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {activeStore && activeStore.status !== 'rejected' && activeStore.status !== 'deleted' && (
         <StoreOnboardingTour
