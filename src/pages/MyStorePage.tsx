@@ -545,7 +545,6 @@ export default function MyStorePage() {
       {activeStore && activeStore.status !== 'rejected' && activeStore.status !== 'deleted' && (
         <StoreOnboardingTour store={activeStore} open={tourOpen} initialStep={tourStep}
           onOpenChange={setTourOpen}
-          onNavigate={(tab) => { setActiveTab(tab); setTourOpen(false); }}
           onCompleted={() => loadStores(false)}
         />
       )}

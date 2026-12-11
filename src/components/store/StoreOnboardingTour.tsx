@@ -6,7 +6,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import {
   PartyPopper, LayoutDashboard, Package, ImageIcon, Phone,
-  ShoppingBag, Wallet, Share2, Sparkles, Copy, ChevronLeft, ChevronRight,
+  ShoppingBag, Wallet, Share2, Sparkles, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 
 interface TourStore {
@@ -22,7 +22,6 @@ interface Props {
   store: TourStore;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onNavigate?: (tab: string) => void;
   onCompleted?: () => void;
   initialStep?: number;
 }
@@ -32,10 +31,9 @@ type Step = {
   iconClass: string;
   title: string;
   body: React.ReactNode;
-  cta?: { label: string; tab?: string; action?: 'copy-link' | 'finish' };
 };
 
-export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onCompleted, initialStep }: Props) {
+export function StoreOnboardingTour({ store, open, onOpenChange, onCompleted, initialStep }: Props) {
   const { toast } = useToast();
   const [step, setStep] = useState(initialStep ?? (store.onboarding_step === 8 ? 0 : (store.onboarding_step || 0)));
   const [saving, setSaving] = useState(false);
@@ -99,7 +97,6 @@ export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onC
           </ul>
         </div>
       ),
-      cta: { label: 'Open Products', tab: 'products' },
     },
     {
       icon: ImageIcon, iconClass: 'text-purple bg-purple/10',
@@ -110,7 +107,6 @@ export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onC
           <p>Tip: clear, high-resolution images dramatically improve trust and conversion. Aim for square logos and wide banners (16:9).</p>
         </div>
       ),
-      cta: { label: 'Open Settings', tab: 'settings' },
     },
     {
       icon: Phone, iconClass: 'text-success bg-success/10',
@@ -125,7 +121,6 @@ export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onC
           </ul>
         </div>
       ),
-      cta: { label: 'Open Settings', tab: 'settings' },
     },
     {
       icon: ShoppingBag, iconClass: 'text-info bg-info/10',
@@ -136,7 +131,6 @@ export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onC
           <p>You'll get an <strong className="text-foreground">in-app notification</strong> (bell icon, top right) for every new order and status change — no SMS spam for individual sales.</p>
         </div>
       ),
-      cta: { label: 'Open Orders', tab: 'orders' },
     },
     {
       icon: Wallet, iconClass: 'text-primary bg-primary/10',
@@ -148,7 +142,6 @@ export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onC
           <li><strong className="text-foreground">Withdraw anytime</strong> from Financial Overview straight to Mobile Money (GHS 20 minimum).</li>
         </ol>
       ),
-      cta: { label: 'Open Financial Overview', tab: 'financial' },
     },
     {
       icon: Share2, iconClass: 'text-accent bg-accent/10',
@@ -162,7 +155,6 @@ export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onC
           <p>Share it on <strong className="text-foreground">WhatsApp status, Instagram bio, Facebook, TikTok</strong> — wherever your audience hangs out.</p>
         </div>
       ),
-      cta: { label: 'Copy store link', action: 'copy-link' },
     },
     {
       icon: Sparkles, iconClass: 'text-amber bg-amber/10',
@@ -216,20 +208,6 @@ export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onC
     toast({ title: "You're ready to sell 🎉", description: 'Add your first product and start sharing your store.' });
   };
 
-  const handleCta = async () => {
-    if (!current.cta) return;
-    if (current.cta.action === 'copy-link') {
-      navigator.clipboard.writeText(storeUrl).catch(() => {});
-      toast({ title: 'Link copied' });
-    }
-    if (current.cta.tab && onNavigate) {
-      onNavigate(current.cta.tab);
-    }
-    if (current.cta.action === 'finish') {
-      await finish();
-    }
-  };
-
   const Icon = current.icon;
 
   return (
@@ -267,12 +245,6 @@ export function StoreOnboardingTour({ store, open, onOpenChange, onNavigate, onC
           <Button variant="ghost" size="sm" onClick={handleBack} disabled={step === 0 || saving}>
             <ChevronLeft className="w-4 h-4 mr-1" /> Back
           </Button>
-          {current.cta && (
-            <Button variant="outline" size="sm" onClick={handleCta} disabled={saving}>
-              {current.cta.action === 'copy-link' ? <Copy className="w-4 h-4 mr-1.5" /> : null}
-              {current.cta.label}
-            </Button>
-          )}
           <div className="flex-1" />
           <Button size="sm" onClick={handleNext} disabled={saving} className="!text-white">
             {isLast ? 'Finish' : (<>Next <ChevronRight className="w-4 h-4 ml-1" /></>)}
