@@ -1,4 +1,4 @@
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, Navigate } from 'react-router-dom';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -16,10 +16,14 @@ const WHATSAPP_CHAT_LINK = 'https://wa.me/233543761951?text=' + encodeURICompone
 
 export default function LandingPage() {
   const { theme, toggleTheme } = useTheme();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const [searchParams] = useSearchParams();
 
   const affiliateCode = searchParams.get('ref') || searchParams.get('affiliate') || '';
+
+  if (!loading && user) {
+    return <Navigate to={user.role === 'admin' ? '/admin' : '/dashboard'} replace />;
+  }
 
   return (
     <div className="min-h-screen font-body premium-app-shell text-foreground flex flex-col justify-between relative overflow-x-hidden">
