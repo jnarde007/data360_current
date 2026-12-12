@@ -349,62 +349,12 @@ export default function MyStorePage() {
       </header>
 
       {/* Main Merchant Studio Workspace */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 w-full flex-1 space-y-6 pb-24 md:pb-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 w-full flex-1 space-y-6 pb-24 sm:pb-28">
         {activeStore && (activeStore.status === 'pending' || activeStore.status === 'suspended') && (
           <StoreStatusCard store={activeStore} />
         )}
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <div className="hidden md:flex items-center justify-between border-b border-border/70 pb-px">
-            <TabsList className="bg-transparent h-auto p-0 flex gap-1 sm:gap-2 border-0">
-              <TabsTrigger
-                value="dashboard"
-                className="relative pb-3 pt-2 px-3 sm:px-4 rounded-none border-b-2 border-transparent font-medium text-xs sm:text-sm text-muted-foreground transition-all data-[state=active]:border-primary data-[state=active]:text-foreground data-[state=active]:font-semibold data-[state=active]:shadow-none bg-transparent hover:text-foreground"
-              >
-                <TrendingUp className="w-4 h-4 mr-2 inline-block text-primary" />
-                Overview & Insights
-              </TabsTrigger>
-              <TabsTrigger
-                value="products"
-                className="relative pb-3 pt-2 px-3 sm:px-4 rounded-none border-b-2 border-transparent font-medium text-xs sm:text-sm text-muted-foreground transition-all data-[state=active]:border-primary data-[state=active]:text-foreground data-[state=active]:font-semibold data-[state=active]:shadow-none bg-transparent hover:text-foreground"
-              >
-                <ShoppingBag className="w-4 h-4 mr-2 inline-block text-amber-500" />
-                Product Catalog
-              </TabsTrigger>
-              <TabsTrigger
-                value="orders"
-                className="relative pb-3 pt-2 px-3 sm:px-4 rounded-none border-b-2 border-transparent font-medium text-xs sm:text-sm text-muted-foreground transition-all data-[state=active]:border-primary data-[state=active]:text-foreground data-[state=active]:font-semibold data-[state=active]:shadow-none bg-transparent hover:text-foreground"
-              >
-                <ShoppingCart className="w-4 h-4 mr-2 inline-block text-teal-500" />
-                Sales & Orders
-              </TabsTrigger>
-              <TabsTrigger
-                value="financial"
-                className="relative pb-3 pt-2 px-3 sm:px-4 rounded-none border-b-2 border-transparent font-medium text-xs sm:text-sm text-muted-foreground transition-all data-[state=active]:border-primary data-[state=active]:text-foreground data-[state=active]:font-semibold data-[state=active]:shadow-none bg-transparent hover:text-foreground"
-              >
-                <Wallet className="w-4 h-4 mr-2 inline-block text-emerald-500" />
-                Earnings & Payouts
-              </TabsTrigger>
-              <TabsTrigger
-                  value="settings"
-                  className="relative pb-3 pt-2 px-3 sm:px-4 rounded-none border-b-2 border-primary font-semibold text-xs sm:text-sm text-foreground bg-transparent"
-                >
-                  <Store className="w-4 h-4 mr-2 inline-block text-purple-500" />
-                  Store Settings
-                </TabsTrigger>
-            </TabsList>
-
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setMoreOpen(true)}
-              className="gap-2 text-xs font-semibold text-muted-foreground hover:text-foreground mb-1"
-            >
-              <Menu className="w-4 h-4" />
-              <span>More Options</span>
-            </Button>
-          </div>
-
           <TabsContent value="dashboard" className="m-0 focus-visible:outline-none">
             <AnalyticsTab storeId={activeStore.id} mode="overview" />
           </TabsContent>
@@ -428,13 +378,12 @@ export default function MyStorePage() {
         </Tabs>
       </main>
 
-                  {/* Mobile Bottom Navigation Bar: 4 Tabs + More Drawer */}
       <nav
-        aria-label="Merchant mobile quick navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85 border-t border-border/70 px-2 pt-1.5 shadow-lg"
+        aria-label="Merchant navigation"
+        className="fixed bottom-0 inset-x-0 z-40 bg-background/85 backdrop-blur-md border-t border-border/50 px-3 py-1.5 shadow-lg"
         style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
       >
-        <div className="grid grid-cols-5 max-w-md mx-auto">
+        <div className="grid grid-cols-5 max-w-lg mx-auto">
           {[
             { id: 'dashboard', label: 'Overview', icon: TrendingUp },
             { id: 'products', label: 'Products', icon: ShoppingBag },
