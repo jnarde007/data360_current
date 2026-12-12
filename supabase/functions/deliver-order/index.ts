@@ -389,7 +389,7 @@ serve(async (req) => {
       }
 
       const orderRef = providerData.reference || providerData.data?.order?.orderReference || providerData.data?.order_id || providerData.orderId || '';
-      const orderIdVal = String(providerData.data?.order?.id || providerData.data?.id || providerData.orderId || orderRef);
+      const orderIdVal = String(providerData.order_id || providerData.data?.order_id || providerData.data?.order?.id || providerData.data?.id || providerData.orderId || orderRef);
 
       await supabase.from('orders').update({
         status: initialStatus,
