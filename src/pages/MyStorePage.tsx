@@ -18,7 +18,7 @@ import { StoreOnboardingTour } from '@/components/store/StoreOnboardingTour';
 import { exportRowsToCSV, csvTimestamp } from '@/lib/csv-export';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Line, LineChart, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis, CartesianGrid, Bar, BarChart, Pie, PieChart, Cell, Legend, Area, AreaChart } from 'recharts';
 
@@ -75,8 +75,12 @@ export default function MyStorePage() {
   const [tourOpen, setTourOpen] = useState(false);
   const [tourStep, setTourStep] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [financialWallet, setFinancialWallet] = useState<WalletRow | null>(null);
+  const [financialWithdrawals, setFinancialWithdrawals] = useState<Withdrawal[]>([]);
   const justCreatedStoreIdRef = useRef<string | null>(null);
   const autoTourShownRef = useRef<Set<string>>(new Set());
+  const openWithdrawalAfterMoreRef = useRef(false);
 
   const loadStores = useCallback(async (showLoading = true) => {
     if (!user?.id) return;
@@ -133,6 +137,78 @@ export default function MyStorePage() {
   };
 
   const activeStore = stores.find(s => s.id === activeStoreId);
+
+  const loadStoreFinancial = useCallback(async () => {
+    const [w, payouts, legacy] = await Promise.all([
+      supabase.from('store_wallets' as any).select('*').maybeSingle(),
+      supabase.from('payouts')
+        .select('id, short_id, amount, status, created_at, completed_at, momo_number, momo_name, paystack_transfer_reference, admin_note, failure_reason, network')
+        .eq('payout_type', 'store')
+        .order('created_at', { ascending: false })
+        .limit(200),
+      supabase.from('store_withdrawals' as any).select('*').order('created_at', { ascending: false }).limit(200),
+    ]);
+
+    setFinancialWallet((w.data as any) || { available_balance: 0, pending_balance: 0, withdrawn_balance: 0, locked_balance: 0 });
+
+    const payoutRows: Withdrawal[] = (((payouts.data as any[]) || []) as any[]).map(p => ({
+      id: p.id,
+      source: 'payout',
+      short_id: p.short_id,
+      amount: Number(p.amount),
+      status: p.status,
+      created_at: p.created_at,
+      completed_at: p.completed_at,
+      momo_number: p.momo_number || '',
+      momo_name: p.momo_name || '',
+      paystack_reference: p.paystack_transfer_reference || '',
+      admin_notes: p.admin_note || '',
+      failure_reason: p.failure_reason,
+      network: p.network,
+    }));
+    const legacyRows: Withdrawal[] = (((legacy.data as any[]) || []) as any[]).map((l: any) => ({
+      id: l.id,
+      source: 'legacy',
+      amount: Number(l.amount),
+      status: l.status,
+      created_at: l.created_at,
+      momo_number: l.momo_number || '',
+      momo_name: l.momo_name || '',
+      paystack_reference: l.paystack_reference || '',
+      admin_notes: l.admin_notes || '',
+    }));
+    setFinancialWithdrawals([...payoutRows, ...legacyRows].sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    ));
+  }, []);
+
+  useEffect(() => {
+    if (activeStore) void loadStoreFinancial();
+  }, [activeStore?.id, loadStoreFinancial]);
+
+  useEffect(() => {
+    if (!activeStore) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const refresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { void loadStoreFinancial(); }, 300);
+    };
+    const channel = supabase
+      .channel('store-earnings')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'store_wallets' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'store_withdrawals' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payouts' }, refresh)
+      .subscribe();
+    return () => {
+      if (timer) clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
+  }, [activeStore?.id, loadStoreFinancial]);
+
+  const availableStoreProfit = Number(financialWallet?.available_balance || 0);
+  const hasPendingStorePayout = financialWithdrawals.some(
+    w => w.source === 'payout' && ['pending_approval', 'approved', 'processing'].includes(w.status),
+  );
 
     // Onboarding tour is opened explicitly by user action, preventing unwanted popups
   useEffect(() => {
@@ -337,7 +413,12 @@ export default function MyStorePage() {
             <StoreOrdersTab storeId={activeStore.id} />
           </TabsContent>
           <TabsContent value="financial" className="m-0 focus-visible:outline-none">
-            <StoreFinancialTab storeId={activeStore.id} />
+            <StoreFinancialTab
+              storeId={activeStore.id}
+              wallet={financialWallet}
+              withdrawals={financialWithdrawals}
+              onWithdraw={() => setWithdrawOpen(true)}
+            />
           </TabsContent>
           <TabsContent value="settings" className="m-0 focus-visible:outline-none">
             <StoreSettingsTab store={activeStore} onSaved={loadStores} onRestartTour={handleRestartTour} />
@@ -397,7 +478,16 @@ export default function MyStorePage() {
 
       {/* Mobile More Sheet / Drawer */}
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-        <SheetContent side="right" className="w-full sm:max-w-md p-4 sm:p-6 h-full overflow-y-auto z-50">
+        <SheetContent
+          side="right"
+          className="w-full sm:max-w-md p-4 sm:p-6 h-full overflow-y-auto z-50"
+          onCloseAutoFocus={(event) => {
+            if (!openWithdrawalAfterMoreRef.current) return;
+            openWithdrawalAfterMoreRef.current = false;
+            event.preventDefault();
+            setWithdrawOpen(true);
+          }}
+        >
           <SheetHeader className="text-left pb-3 border-b border-border/60">
             <div className="flex items-center gap-3">
               {activeStore?.logo_url ? (
@@ -419,6 +509,26 @@ export default function MyStorePage() {
           </SheetHeader>
 
           <div className="py-4 space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                openWithdrawalAfterMoreRef.current = true;
+                setMoreOpen(false);
+              }}
+              className="w-full flex items-center gap-3 rounded-xl border border-primary/25 bg-primary/[0.06] p-3 text-left transition-colors hover:bg-primary/10"
+            >
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Wallet className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold text-foreground">Withdraw Profit</div>
+                <div className="text-xs text-muted-foreground">Move earnings to your wallet or Mobile Money</div>
+              </div>
+              <span className="shrink-0 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                {financialWallet ? `${formatGHS(availableStoreProfit)} Ready` : 'Loading balance'}
+              </span>
+            </button>
+
             {/* Store Settings */}
             <button
               type="button"
@@ -539,6 +649,23 @@ export default function MyStorePage() {
               </div>
             </Link>
           </div>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={withdrawOpen} onOpenChange={setWithdrawOpen}>
+        <SheetContent
+          side="bottom"
+          className="mx-auto max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl p-4 sm:p-6"
+        >
+          <SheetHeader className="mb-5 pr-8 text-left">
+            <SheetTitle>Withdraw Store Profit</SheetTitle>
+            <SheetDescription>Choose where you want your available store earnings sent.</SheetDescription>
+          </SheetHeader>
+          <RequestStorePayoutCard
+            available={availableStoreProfit}
+            hasPending={hasPendingStorePayout}
+            onDone={loadStoreFinancial}
+          />
         </SheetContent>
       </Sheet>
 
@@ -1337,7 +1464,6 @@ function StoreOrdersTab({ storeId }: { storeId: string }) {
 
 function RequestStorePayoutCard({ available, hasPending, onDone }: { available: number; hasPending: boolean; onDone: () => void }) {
   const { toast } = useToast();
-  const navigate = useNavigate();
   const [method, setMethod] = useState<'wallet' | 'momo'>('wallet');
   const [minPayout, setMinPayout] = useState<number | null>(null);
   const MIN = minPayout ?? 20;
@@ -1442,13 +1568,8 @@ function RequestStorePayoutCard({ available, hasPending, onDone }: { available: 
   };
 
   return (
-    <Card className="p-5 sm:p-6 space-y-5 rounded-2xl border-border/60 shadow-sm">
-      <div>
-        <h3 className="font-bold text-base tracking-tight">Withdraw Store Profit</h3>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Choose where you want your available store earnings sent. Minimum withdrawal is GH₵ {MIN}.
-        </p>
-      </div>
+    <div className="space-y-5">
+      <p className="text-xs text-muted-foreground">Minimum withdrawal is GH₵ {MIN}.</p>
 
       {/* 2-Option Card Selector */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1668,11 +1789,11 @@ function RequestStorePayoutCard({ available, hasPending, onDone }: { available: 
           )}
         </div>
       )}
-    </Card>
+    </div>
   );
 }
 
-function StoreFinancialOverviewCards({ wallet }: { wallet: WalletRow | null }) {
+function StoreFinancialOverviewCards({ wallet, onWithdraw }: { wallet: WalletRow | null; onWithdraw: () => void }) {
   const available = Number(wallet?.available_balance || 0);
   const locked = Number(wallet?.locked_balance || 0);
   const pending = Number(wallet?.pending_balance || 0);
@@ -1689,7 +1810,19 @@ function StoreFinancialOverviewCards({ wallet }: { wallet: WalletRow | null }) {
           </span>
         </div>
         <p className="font-mono text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400 sm:text-3xl">{formatGHS(available)}</p>
-        <p className="mt-1 hidden text-[11px] text-muted-foreground sm:block">Withdrawable instantly to main wallet or Mobile Money.</p>
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <p className="hidden text-[11px] text-muted-foreground sm:block">Withdrawable instantly to main wallet or Mobile Money.</p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onWithdraw}
+            className="h-8 shrink-0 border-emerald-500/30 px-2.5 text-xs text-emerald-700 hover:bg-emerald-500/10 hover:text-emerald-700 dark:text-emerald-300 dark:hover:text-emerald-300"
+          >
+            <ArrowDownToLine className="mr-1 h-3.5 w-3.5" />
+            Withdraw
+          </Button>
+        </div>
       </div>
 
       <div className="rounded-2xl border border-border/60 bg-card/75 p-4 backdrop-blur-sm transition-all hover:border-border hover:shadow-sm sm:p-5">
@@ -1727,81 +1860,18 @@ function StoreFinancialOverviewCards({ wallet }: { wallet: WalletRow | null }) {
   );
 }
 
-function StoreFinancialTab({ storeId }: { storeId?: string }) {
-  const [wallet, setWallet] = useState<WalletRow | null>(null);
-  const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([]);
+function StoreFinancialTab({ storeId, wallet, withdrawals, onWithdraw }: {
+  storeId?: string;
+  wallet: WalletRow | null;
+  withdrawals: Withdrawal[];
+  onWithdraw: () => void;
+}) {
   const [financeView, setFinanceView] = useState<'payouts' | 'ledger'>('payouts');
-
-  const load = useCallback(async () => {
-    const [w, payouts, legacy] = await Promise.all([
-      supabase.from('store_wallets' as any).select('*').maybeSingle(),
-      supabase.from('payouts')
-        .select('id, short_id, amount, status, created_at, completed_at, momo_number, momo_name, paystack_transfer_reference, admin_note, failure_reason, network')
-        .eq('payout_type', 'store')
-        .order('created_at', { ascending: false })
-        .limit(200),
-      supabase.from('store_withdrawals' as any).select('*').order('created_at', { ascending: false }).limit(200),
-    ]);
-
-    setWallet((w.data as any) || { available_balance: 0, pending_balance: 0, withdrawn_balance: 0, locked_balance: 0 });
-
-    const payoutRows: Withdrawal[] = (((payouts.data as any[]) || []) as any[]).map(p => ({
-      id: p.id,
-      source: 'payout',
-      short_id: p.short_id,
-      amount: Number(p.amount),
-      status: p.status,
-      created_at: p.created_at,
-      completed_at: p.completed_at,
-      momo_number: p.momo_number || '',
-      momo_name: p.momo_name || '',
-      paystack_reference: p.paystack_transfer_reference || '',
-      admin_notes: p.admin_note || '',
-      failure_reason: p.failure_reason,
-      network: p.network,
-    }));
-    const legacyRows: Withdrawal[] = (((legacy.data as any[]) || []) as any[]).map((l: any) => ({
-      id: l.id,
-      source: 'legacy',
-      amount: Number(l.amount),
-      status: l.status,
-      created_at: l.created_at,
-      momo_number: l.momo_number || '',
-      momo_name: l.momo_name || '',
-      paystack_reference: l.paystack_reference || '',
-      admin_notes: l.admin_notes || '',
-    }));
-    setWithdrawals([...payoutRows, ...legacyRows].sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    ));
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
-
-  // Realtime: refresh wallet + withdrawals when admin completes/rejects payouts
-  useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | null = null;
-    const refresh = () => { if (t) clearTimeout(t); t = setTimeout(() => load(), 300); };
-    const channel = supabase
-      .channel('store-earnings')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'store_wallets' }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'store_withdrawals' }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'payouts' }, refresh)
-      .subscribe();
-    return () => { if (t) clearTimeout(t); supabase.removeChannel(channel); };
-  }, [load]);
 
   return (
     <div className="space-y-6 mt-2">
       {/* 4 Polished Financial Metric Cards */}
-      <StoreFinancialOverviewCards wallet={wallet} />
-
-      {/* Dual Withdrawal Tile Card */}
-      <RequestStorePayoutCard
-        available={Number(wallet?.available_balance || 0)}
-        hasPending={withdrawals.some(w => w.source === 'payout' && ['pending_approval', 'approved', 'processing'].includes(w.status))}
-        onDone={load}
-      />
+      <StoreFinancialOverviewCards wallet={wallet} onWithdraw={onWithdraw} />
 
       {/* Financial Records: Payouts vs Sales Ledger */}
       <div className="space-y-3">
