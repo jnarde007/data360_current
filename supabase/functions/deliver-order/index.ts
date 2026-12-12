@@ -310,20 +310,7 @@ serve(async (req) => {
         );
       }
 
-      const activeProvider = mtnSettings?.powertop_api_enabled
-        ? "PowerTop"
-        : mtnSettings?.iget_api_enabled
-          ? "iGet"
-          : null;
-      if (chosenProvider !== activeProvider) {
-        await restoreManualOrderStatus();
-        return new Response(
-          JSON.stringify({ error: "The selected MTN provider is not enabled. Enable it before sending this order." }),
-          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-
-      const savedPowerTopService = mtnSettings?.powertop_service || "";
+            const savedPowerTopService = mtnSettings?.powertop_service || "";
       const candidatePowerTopService = requestedPowerTopService || overrideBundleType || savedPowerTopService || "mtn1";
       const candidateIgetBundleType = overrideBundleType || mtnSettings?.iget_bundle_type || "mtnup2u";
       if (
