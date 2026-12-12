@@ -1329,16 +1329,39 @@ function getNetworkFromPhone(phone?: string | null): string | null {
 
 function StoreOrdersTab({ storeId }: { storeId: string }) {
   const [orders, setOrders] = useState<any[]>([]);
+  const [priceItemMap, setPriceItemMap] = useState<Record<string, { network: string | null; size: string | null }>>({});
   const [loading, setLoading] = useState(true);
   const [orderFilter, setOrderFilter] = useState<'all' | 'MTN' | 'Telecel' | 'AT' | 'checker'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const { toast } = useToast();
   const load = useCallback(async () => {
-    const { data } = await supabase.from('store_orders' as any)
-      .select('*, price_items(network, size), checker_products(name, exam_type), orders(short_id, status, network)')
-      .eq('store_id', storeId).order('created_at', { ascending: false }).limit(200);
-    setOrders((data as any) || []);
+    const [{ data: orderRows, error: ordersError }, { data: priceItems, error: priceItemsError }] = await Promise.all([
+      supabase
+        .from('store_orders' as any)
+        .select('*, checker_products(name, exam_type), orders(short_id, status)')
+        .eq('store_id', storeId)
+        .order('created_at', { ascending: false })
+        .limit(200),
+      supabase
+        .from('public_price_items' as any)
+        .select('id, network, size'),
+    ]);
+
+    if (ordersError || priceItemsError) {
+      const error = ordersError || priceItemsError;
+      toast({ title: 'Could not load store orders', description: error.message, variant: 'destructive' });
+      setLoading(false);
+      return;
+    }
+
+    const pMap: Record<string, { network: string | null; size: string | null }> = {};
+    (priceItems || []).forEach((pi: any) => {
+      if (pi.id) pMap[pi.id] = { network: pi.network, size: pi.size };
+    });
+    setPriceItemMap(pMap);
+    setOrders((orderRows as any) || []);
     setLoading(false);
-  }, [storeId]);
+  }, [storeId, toast]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (!storeId) return;
@@ -1356,7 +1379,8 @@ function StoreOrdersTab({ storeId }: { storeId: string }) {
   const isCheckerOrder = (o: any) => o.kind === 'checker' || Boolean(o.checker_products);
   const orderNetworkGroup = (o: any): 'MTN' | 'Telecel' | 'AT' | null => {
     if (isCheckerOrder(o)) return null;
-    const network = String(o.price_items?.network || o.orders?.network || '')
+    const pi = priceItemMap[o.price_item_id];
+    const network = String(pi?.network || '')
       .trim()
       .toLowerCase()
       .replace(/[\s_-]/g, '');
@@ -1369,7 +1393,7 @@ function StoreOrdersTab({ storeId }: { storeId: string }) {
   };
   const productLabel = (o: any) => {
     if (o.kind === 'checker') return o.checker_products?.name || 'Results Checker';
-    const pi = o.price_items;
+    const pi = priceItemMap[o.price_item_id];
     const rawNetwork = pi?.network || getNetworkFromPhone(o.buyer_phone) || 'Data';
     const normalizedNetwork = String(rawNetwork).trim().toLowerCase().replace(/[\s_-]/g, '');
     const network = normalizedNetwork === 'airteltigo' || normalizedNetwork === 'at'
