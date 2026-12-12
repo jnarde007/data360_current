@@ -176,6 +176,13 @@
       "when": 1797069326835,
       "tag": "0024_repair_mtn_order_provider_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797075261530,
+      "tag": "0025_instant_store_profit_wallet_transfer",
+      "breakpoints": true
     }
   ]
 }

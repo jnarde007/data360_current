@@ -1698,6 +1698,7 @@ function RequestStorePayoutCard({ available, hasPending, onDone }: { available: 
   const [walletSubmitting, setWalletSubmitting] = useState(false);
   const [walletError, setWalletError] = useState<string | null>(null);
   const [walletResult, setWalletResult] = useState<{ amount: number; reference: string; newBal: number } | null>(null);
+  const walletIdempotencyRef = useRef<{ amount: number; key: string } | null>(null);
 
   // MoMo payout states
   const [amount, setAmount] = useState('');
@@ -1733,20 +1734,30 @@ function RequestStorePayoutCard({ available, hasPending, onDone }: { available: 
 
     setWalletSubmitting(true);
     try {
-      const { data, error: rpcErr } = await supabase.rpc('transfer_store_profit_to_wallet' as any, {
+      const currentRequest = walletIdempotencyRef.current;
+      const idempotencyKey = currentRequest?.amount === amt ? currentRequest.key : crypto.randomUUID();
+      walletIdempotencyRef.current = { amount: amt, key: idempotencyKey };
+
+      const { data, error: rpcErr } = await supabase.rpc('transfer_store_profit_to_wallet', {
         p_amount: amt,
-        p_idempotency_key: crypto.randomUUID(),
+        p_idempotency_key: idempotencyKey,
       });
-      const d = data as any;
-      if (rpcErr || !d?.success) {
-        setWalletError(d?.error || 'Could not transfer to wallet. Please try again.');
+      const result = data && typeof data === 'object' && !Array.isArray(data) ? data : null;
+      if (rpcErr) {
+        console.error('Store profit wallet transfer RPC failed:', rpcErr);
+        setWalletError(rpcErr.message || 'Could not transfer to wallet. Please try again.');
+        return;
+      }
+      if (!result || result.success !== true) {
+        setWalletError(typeof result?.error === 'string' ? result.error : 'Could not transfer to wallet. Please try again.');
         return;
       }
       setWalletResult({
-        amount: Number(d.amount ?? amt),
-        reference: d.reference || '',
-        newBal: Number(d.wallet_balance ?? 0),
+        amount: typeof result.amount === 'number' ? result.amount : amt,
+        reference: typeof result.reference === 'string' ? result.reference : '',
+        newBal: typeof result.wallet_balance === 'number' ? result.wallet_balance : 0,
       });
+      walletIdempotencyRef.current = null;
       toast({
         title: 'Profit transferred to main wallet!',
         description: `GH₵ ${amt.toFixed(2)} is now in your main wallet balance.`,

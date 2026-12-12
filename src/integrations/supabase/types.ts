@@ -3749,6 +3749,10 @@ export type Database = {
         }
         Returns: Json
       }
+      transfer_store_profit_to_wallet: {
+        Args: { p_amount: number; p_idempotency_key: string }
+        Returns: Json
+      }
       request_store_withdrawal: {
         Args: { p_amount: number; p_momo_name: string; p_momo_number: string }
         Returns: Json
