@@ -1,9 +1,33 @@
-﻿import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.98.0";
+import { matchPowerGhOrder, type PowerGhOrder } from "../_shared/mtn-provider-policy.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
+
+function extractProviderStatus(data: any): string {
+  return String(
+    data?.status ||
+    data?.order?.status ||
+    data?.data?.status ||
+    data?.data?.order?.status ||
+    "",
+  ).trim().toUpperCase();
+}
+
+function mapProviderStatus(status: string): string | null {
+  if (["FULFILLED", "COMPLETED", "DELIVERED", "SUCCESS"].includes(status)) return "delivered";
+  if (["FAILED", "CANCELLED"].includes(status)) return "failed";
+  if (["REFUNDED", "REFUND", "REVERSED"].includes(status)) return "refunded";
+  if (["PROCESSING", "PENDING", "PAID"].includes(status)) return "processing";
+  return null;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -15,113 +39,180 @@ Deno.serve(async (req) => {
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
   try {
-    // 1. Fetch MTN config for Power Top
-    const { data: config } = await supabase
+    const { data: config, error: configError } = await supabase
       .from("network_api_configs")
       .select("api_key, api_base_url")
       .eq("network", "MTN")
       .maybeSingle();
 
-    const apiKey = config?.api_key || Deno.env.get("POWERGH_API_KEY") || "";
-    const baseUrl = (config?.api_base_url || "https://www.powergh.top").replace(/\/+$/, "");
+    if (configError) throw configError;
 
-    // 2. Fetch pending or processing Power Top orders
-    const { data: orders, error: ordersErr } = await supabase
+    const powerGhApiKey = Deno.env.get("POWERGH_API_KEY") || config?.api_key || "";
+    const baseUrl = (config?.api_base_url || "https://www.powergh.top").replace(/\/+$/, "");
+    const { data: orders, error } = await supabase
       .from("orders")
-      .select("id, short_id, status, provider_name, provider_order_id, provider_reference, customer_id, phone, network")
-      .in("provider_name", ["PowerTop", "Portal-02"])
+      .select("id, short_id, network, status, provider_name, provider_reference, provider_order_id, customer_id, bundle_size, total_amount, recipient_phone")
+      .eq("network", "MTN")
+      .in("provider_name", ["PowerTop", "POWER GH TOP", "Portal-02"])
       .in("status", ["pending", "processing"])
       .order("created_at", { ascending: true })
-      .limit(50);
+      .limit(100);
 
-    if (ordersErr) throw ordersErr;
-    if (!orders || orders.length === 0) {
-      return new Response(JSON.stringify({ message: "No in-flight Power Top orders", polled: 0 }), {
+    if (error) throw error;
+    if (!orders?.length) {
+      return new Response(JSON.stringify({ checked: 0, updated: 0, message: "No in-flight MTN provider orders" }), {
+        status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const results = [];
+    const powerGhOrders = orders.filter(order => order.provider_name !== "Portal-02");
+    const portalOrders = orders.filter(order => order.provider_name === "Portal-02");
+    if (powerGhOrders.length && !powerGhApiKey) {
+      throw new Error("POWERGH_API_KEY is not configured");
+    }
+    if (portalOrders.length && !config?.api_key) {
+      throw new Error("MTN Portal-02 API key is not configured");
+    }
+
+    let providerOrders: PowerGhOrder[] = [];
+    if (powerGhOrders.length) {
+      const response = await fetch(`${baseUrl}/api/v1/orders?limit=100`, {
+        headers: { Authorization: `Bearer ${powerGhApiKey}` },
+      });
+      if (!response.ok) throw new Error(`Power GH order list failed with HTTP ${response.status}`);
+      const payload = await response.json();
+      providerOrders = Array.isArray(payload?.orders) ? payload.orders : [];
+    }
+
+    let updated = 0;
+    const results: Array<Record<string, unknown>> = [];
 
     for (const order of orders) {
-      const orderRef = order.provider_order_id || order.provider_reference;
-      if (!orderRef) continue;
-
       try {
-        let isPowerTop = !baseUrl.includes("portal") && !order.provider_name?.includes("Portal");
-        let statusUrl = isPowerTop
-          ? `${baseUrl}/api/v1/orders/${encodeURIComponent(orderRef)}`
-          : `${baseUrl}/order/status/${encodeURIComponent(orderRef)}`;
+        let providerResponse: any;
+        let rawStatus: string;
+        let providerOrderId = order.provider_order_id;
 
-        const headers: Record<string, string> = {
-          "Content-Type": "application/json",
-        };
-        if (isPowerTop) {
-          headers["Authorization"] = `Bearer ${apiKey}`;
+        if (order.provider_name === "Portal-02") {
+          const orderReference = order.provider_order_id || order.provider_reference;
+          if (!orderReference) {
+            results.push({ short_id: order.short_id, changed: false, reason: "missing_provider_reference" });
+            continue;
+          }
+
+          const response = await fetch(`${baseUrl}/order/status/${encodeURIComponent(orderReference)}`, {
+            headers: { "Content-Type": "application/json", "x-api-key": config?.api_key || "" },
+          });
+          if (!response.ok) throw new Error(`Portal-02 status check failed with HTTP ${response.status}`);
+          providerResponse = await response.json();
+          rawStatus = extractProviderStatus(providerResponse);
         } else {
-          headers["x-api-key"] = apiKey;
+          const matched = matchPowerGhOrder(order, providerOrders);
+          providerResponse = matched;
+          rawStatus = matched?.status?.trim().toUpperCase() || "";
+          providerOrderId = matched?.order_id || providerOrderId;
+
+          if (!rawStatus) {
+            const orderReference = order.provider_order_id || order.provider_reference;
+            if (!orderReference) {
+              results.push({ short_id: order.short_id, changed: false, reason: "missing_provider_reference" });
+              continue;
+            }
+
+            const response = await fetch(`${baseUrl}/api/v1/orders/${encodeURIComponent(orderReference)}`, {
+              headers: { Authorization: `Bearer ${powerGhApiKey}` },
+            });
+            if (!response.ok) throw new Error(`Power GH status check failed with HTTP ${response.status}`);
+            providerResponse = await response.json();
+            rawStatus = extractProviderStatus(providerResponse);
+            providerOrderId = providerResponse?.order_id || providerResponse?.data?.order_id || providerOrderId;
+          }
         }
 
-        const res = await fetch(statusUrl, { headers });
-        if (!res.ok) {
-          results.push({ id: order.short_id, status: "http_error", code: res.status });
+        const newStatus = mapProviderStatus(rawStatus);
+        if (!newStatus || newStatus === order.status) {
+          results.push({ short_id: order.short_id, status: rawStatus || "unknown", changed: false });
           continue;
         }
 
-        const data = await res.json();
-        const rawStatus = (
-          data?.status ||
-          data?.order?.status ||
-          data?.data?.status ||
-          ""
-        ).toString().toUpperCase();
-
-        let newStatus: string | null = null;
-        if (["FULFILLED", "COMPLETED", "DELIVERED", "SUCCESS"].includes(rawStatus)) {
-          newStatus = "delivered";
-        } else if (["FAILED", "CANCELLED"].includes(rawStatus)) {
-          newStatus = "failed";
-        } else if (["REFUNDED"].includes(rawStatus)) {
-          newStatus = "refunded";
-        } else if (["PROCESSING", "PENDING"].includes(rawStatus)) {
-          newStatus = "processing";
-        }
-
-        if (newStatus && newStatus !== order.status) {
-          if (newStatus === "refunded") {
-            await supabase.functions.invoke("process-order-refund", {
-              body: {
-                order_id: order.id,
-                reason: `Provider auto-refund (${rawStatus})`,
-                source: "powertop_poller",
-              },
-            });
-          } else {
-            await supabase
-              .from("orders")
-              .update({
-                status: newStatus,
-                provider_response: data,
-                updated_at: new Date().toISOString(),
-              })
-              .eq("id", order.id);
+        if (newStatus === "refunded") {
+          const { data: refundResult, error: refundError } = await supabase.functions.invoke("process-order-refund", {
+            body: {
+              order_id: order.id,
+              provider_reference: order.provider_reference || order.provider_order_id || "",
+              provider_name: order.provider_name,
+              reason: `Provider auto-refund (${rawStatus})`,
+            },
+          });
+          if (refundError) throw refundError;
+          if (!refundResult?.success) {
+            results.push({ short_id: order.short_id, from: order.status, to: newStatus, error: refundResult?.error || "Refund processing failed" });
+            continue;
           }
-          results.push({ id: order.short_id, old: order.status, next: newStatus });
         } else {
-          results.push({ id: order.short_id, status: rawStatus, changed: false });
+          const { data: updatedOrder, error: updateError } = await supabase
+            .from("orders")
+            .update({
+              status: newStatus,
+              provider_response: providerResponse,
+              provider_order_id: providerOrderId,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", order.id)
+            .eq("status", order.status)
+            .select("id")
+            .maybeSingle();
+
+          if (updateError) throw updateError;
+          if (!updatedOrder) {
+            results.push({ short_id: order.short_id, changed: false, reason: "status_changed_concurrently" });
+            continue;
+          }
         }
-      } catch (err) {
-        results.push({ id: order.short_id, error: String(err) });
+
+        updated++;
+        results.push({ short_id: order.short_id, from: order.status, to: newStatus, provider_order_id: providerOrderId });
+
+        if (newStatus === "delivered" && order.customer_id) {
+          try {
+            const emailResponse = await fetch(`${supabaseUrl}/functions/v1/send-transactional-email`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${supabaseServiceKey}` },
+              body: JSON.stringify({
+                template: "order-delivered",
+                customer_id: order.customer_id,
+                data: {
+                  short_id: order.short_id,
+                  recipient_phone: order.recipient_phone,
+                  network: order.network,
+                  bundle_size: order.bundle_size,
+                  total_amount: order.total_amount,
+                },
+              }),
+            });
+            if (!emailResponse.ok) {
+              console.error(`Delivery email failed for ${order.short_id}: HTTP ${emailResponse.status}`);
+            }
+          } catch (emailError) {
+            console.error(`Delivery email failed for ${order.short_id}:`, errorMessage(emailError));
+          }
+        }
+      } catch (orderError) {
+        const message = errorMessage(orderError);
+        console.error(`Failed to poll MTN order ${order.short_id}:`, message);
+        results.push({ short_id: order.short_id, error: message });
       }
 
-      await new Promise((r) => setTimeout(r, 100));
+      await new Promise(resolve => setTimeout(resolve, 100));
     }
 
-    return new Response(JSON.stringify({ success: true, processed: results.length, results }), {
+    return new Response(JSON.stringify({ success: true, checked: orders.length, updated, results }), {
+      status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {
-    return new Response(JSON.stringify({ error: (err as Error).message }), {
+    return new Response(JSON.stringify({ error: errorMessage(err) }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

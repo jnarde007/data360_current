@@ -21,6 +21,26 @@ export type MtnProviderName = typeof MTN_PROVIDERS[number];
 
 export const MTN_IGET_BUNDLE_TYPES = ['mtnup2u', 'mtn-justforu', 'mtn-fibre'] as const;
 
+export interface PowerGhOrder {
+  order_id?: string | null;
+  reference?: string | null;
+  status?: string | null;
+}
+
+export function matchPowerGhOrder(
+  order: { provider_order_id?: string | null; provider_reference?: string | null; short_id?: string | null },
+  providerOrders: readonly PowerGhOrder[],
+): PowerGhOrder | null {
+  const references = new Set([order.provider_reference, order.short_id].filter(
+    (reference): reference is string => Boolean(reference),
+  ));
+
+  return providerOrders.find(providerOrder =>
+    Boolean(order.provider_order_id && providerOrder.order_id === order.provider_order_id) ||
+    Boolean(providerOrder.reference && references.has(providerOrder.reference))
+  ) ?? null;
+}
+
 export function mapPowerGhStatus(rawStatus?: string | null): 'pending' | 'processing' | 'delivered' | 'failed' {
   const s = String(rawStatus ?? '').trim().toUpperCase();
   if (s === 'FULFILLED' || s === 'DELIVERED' || s === 'COMPLETED' || s === 'SUCCESS') return 'delivered';

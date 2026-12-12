@@ -248,8 +248,8 @@ serve(async (req) => {
         reference: order.short_id,
       };
 
-    } else if (providerName === "POWER GH TOP") {
-      const apiKey = Deno.env.get("POWERGH_API_KEY");
+    } else if (providerName === "POWER GH TOP" || providerName === "PowerTop") {
+      const apiKey = Deno.env.get("POWERGH_API_KEY") || config?.api_key;
       if (!apiKey) {
         await supabase.from("orders").update({ status: "failed", provider_response: { error: "POWERGH_API_KEY not configured" } }).eq("id", order_id);
         return new Response(JSON.stringify({ success: false, error: "POWERGH_API_KEY not configured" }), {
