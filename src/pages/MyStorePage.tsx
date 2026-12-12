@@ -1365,6 +1365,19 @@ function DraftRowView({ row, onChange, showLabels }: { row: DraftRow; onChange: 
   );
 }
 
+const GH_NETWORK_PREFIXES: Record<string, string> = {
+  '024': 'MTN', '054': 'MTN', '055': 'MTN', '059': 'MTN', '053': 'MTN', '025': 'MTN',
+  '027': 'AT', '057': 'AT', '026': 'AT', '056': 'AT',
+  '020': 'Telecel', '050': 'Telecel',
+};
+
+function getNetworkFromPhone(phone?: string | null): string | null {
+  if (!phone) return null;
+  const clean = phone.replace(/[^0-9]/g, '');
+  const prefix = clean.startsWith('233') ? '0' + clean.slice(3, 5) : clean.slice(0, 3);
+  return GH_NETWORK_PREFIXES[prefix] || null;
+}
+
 function StoreOrdersTab({ storeId }: { storeId: string }) {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1401,6 +1414,8 @@ function StoreOrdersTab({ storeId }: { storeId: string }) {
     if (network === 'mtn') return 'MTN';
     if (network === 'telecel') return 'Telecel';
     if (network === 'at' || network === 'airteltigo') return 'AT';
+    const phoneNetwork = getNetworkFromPhone(o.buyer_phone);
+    if (phoneNetwork === 'MTN' || phoneNetwork === 'Telecel' || phoneNetwork === 'AT') return phoneNetwork;
     return null;
   };
   const productLabel = (o: any) => {
