@@ -16,6 +16,7 @@ import { formatGHS } from '@/lib/utils';
 import { Store, Menu, ArrowLeft, ChevronRight, Settings, Plus, Copy, ExternalLink, TrendingUp, ShoppingBag, Wallet, Users, Loader2, Eye, ArrowDownToLine, Upload, MousePointerClick, ShoppingCart, CheckCircle2, Clock, AlertTriangle, XCircle, PauseCircle, Download, GraduationCap, Phone, Search, type LucideIcon } from 'lucide-react';
 import { StoreOnboardingTour } from '@/components/store/StoreOnboardingTour';
 import { exportRowsToCSV, csvTimestamp } from '@/lib/csv-export';
+import { buildStoreWithdrawalHistory, type StoreWithdrawalHistoryItem } from '@/lib/store-withdrawal-history';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -24,6 +25,7 @@ import { Line, LineChart, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis
 
 interface StoreRow {
   id: string; name: string; slug: string; description: string; logo_url: string; banner_url: string; status: string; created_at: string;
+  owner_id?: string;
   contact_whatsapp?: string; contact_group_link?: string; contact_email?: string;
   afa_enabled?: boolean; afa_price?: number;
   rejection_reason?: string | null; rejected_at?: string | null;
@@ -34,7 +36,7 @@ interface PriceItem { id: string; network: string; size: string; product: string
 interface CheckerProduct { id: string; name: string; exam_type: string; price: number; status: string; }
 interface StoreProduct { id: string; kind: 'data'|'checker'; price_item_id: string | null; checker_product_id: string | null; selling_price: number; active: boolean; }
 interface WalletRow { available_balance: number; pending_balance: number; withdrawn_balance: number; locked_balance?: number; }
-interface Withdrawal { id: string; source: 'payout' | 'legacy'; short_id?: string | null; amount: number; status: string; created_at: string; completed_at?: string | null; momo_number: string; momo_name: string; paystack_reference: string; admin_notes: string; failure_reason?: string | null; network?: string | null; }
+type Withdrawal = StoreWithdrawalHistoryItem;
 
 const PERIODS = [
   { v: 'all', l: 'All Time' },
@@ -80,6 +82,7 @@ export default function MyStorePage() {
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [financialWallet, setFinancialWallet] = useState<WalletRow | null>(null);
   const [financialWithdrawals, setFinancialWithdrawals] = useState<Withdrawal[]>([]);
+  const [financialHistoryError, setFinancialHistoryError] = useState<string | null>(null);
   const [storeLogoFailed, setStoreLogoFailed] = useState(false);
   const justCreatedStoreIdRef = useRef<string | null>(null);
   const autoTourShownRef = useRef<Set<string>>(new Set());
@@ -150,7 +153,16 @@ export default function MyStorePage() {
   }, [activeStore?.id, activeStore?.logo_url]);
 
   const loadStoreFinancial = useCallback(async () => {
-    const [w, payouts, legacy] = await Promise.all([
+    const walletTransfersQuery = supabase.from('wallet_transactions')
+      .select('id, amount, description, reference, created_at, type')
+      .eq('type', 'credit')
+      .like('reference', 'STW-%')
+      .order('created_at', { ascending: false })
+      .limit(200);
+    const ownerWalletTransfersQuery = activeStore?.owner_id
+      ? walletTransfersQuery.eq('customer_id', activeStore.owner_id)
+      : walletTransfersQuery;
+    const [w, payouts, legacy, walletTransfers] = await Promise.all([
       supabase.from('store_wallets' as any).select('*').maybeSingle(),
       supabase.from('payouts')
         .select('id, short_id, amount, status, created_at, completed_at, momo_number, momo_name, paystack_transfer_reference, admin_note, failure_reason, network')
@@ -158,40 +170,24 @@ export default function MyStorePage() {
         .order('created_at', { ascending: false })
         .limit(200),
       supabase.from('store_withdrawals' as any).select('*').order('created_at', { ascending: false }).limit(200),
+      ownerWalletTransfersQuery,
     ]);
 
     setFinancialWallet((w.data as any) || { available_balance: 0, pending_balance: 0, withdrawn_balance: 0, locked_balance: 0 });
+    const historyErrors = [w.error, payouts.error, legacy.error, walletTransfers.error].filter(Boolean);
+    if (historyErrors.length) {
+      console.error('Could not load all store financial history:', historyErrors);
+      setFinancialHistoryError('Some financial history could not be loaded. Please refresh and try again.');
+    } else {
+      setFinancialHistoryError(null);
+    }
 
-    const payoutRows: Withdrawal[] = (((payouts.data as any[]) || []) as any[]).map(p => ({
-      id: p.id,
-      source: 'payout',
-      short_id: p.short_id,
-      amount: Number(p.amount),
-      status: p.status,
-      created_at: p.created_at,
-      completed_at: p.completed_at,
-      momo_number: p.momo_number || '',
-      momo_name: p.momo_name || '',
-      paystack_reference: p.paystack_transfer_reference || '',
-      admin_notes: p.admin_note || '',
-      failure_reason: p.failure_reason,
-      network: p.network,
+    setFinancialWithdrawals(buildStoreWithdrawalHistory({
+      payouts: payouts.data || [],
+      legacyWithdrawals: legacy.data || [],
+      walletTransfers: walletTransfers.data || [],
     }));
-    const legacyRows: Withdrawal[] = (((legacy.data as any[]) || []) as any[]).map((l: any) => ({
-      id: l.id,
-      source: 'legacy',
-      amount: Number(l.amount),
-      status: l.status,
-      created_at: l.created_at,
-      momo_number: l.momo_number || '',
-      momo_name: l.momo_name || '',
-      paystack_reference: l.paystack_reference || '',
-      admin_notes: l.admin_notes || '',
-    }));
-    setFinancialWithdrawals([...payoutRows, ...legacyRows].sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    ));
-  }, []);
+  }, [activeStore?.owner_id]);
 
   useEffect(() => {
     if (activeStore) void loadStoreFinancial();
@@ -209,6 +205,7 @@ export default function MyStorePage() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'store_wallets' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'store_withdrawals' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'payouts' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'wallet_transactions' }, refresh)
       .subscribe();
     return () => {
       if (timer) clearTimeout(timer);
@@ -371,6 +368,7 @@ export default function MyStorePage() {
               storeId={activeStore.id}
               wallet={financialWallet}
               withdrawals={financialWithdrawals}
+              historyError={financialHistoryError}
               onWithdraw={() => setWithdrawOpen(true)}
             />
           </TabsContent>
@@ -2087,10 +2085,11 @@ function StoreFinancialOverviewCards({ wallet, onWithdraw }: { wallet: WalletRow
   );
 }
 
-function StoreFinancialTab({ storeId, wallet, withdrawals, onWithdraw }: {
+function StoreFinancialTab({ storeId, wallet, withdrawals, historyError, onWithdraw }: {
   storeId?: string;
   wallet: WalletRow | null;
   withdrawals: Withdrawal[];
+  historyError: string | null;
   onWithdraw: () => void;
 }) {
   const [financeView, setFinanceView] = useState<'payouts' | 'ledger'>('payouts');
@@ -2098,6 +2097,11 @@ function StoreFinancialTab({ storeId, wallet, withdrawals, onWithdraw }: {
   return (
     <div className="mt-2 space-y-4">
       <StoreFinancialOverviewCards wallet={wallet} onWithdraw={onWithdraw} />
+      {historyError && (
+        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          {historyError}
+        </p>
+      )}
 
       <div className="space-y-3">
         <div className="flex min-w-0 items-center gap-2 border-b border-border/70 pb-2">
@@ -2150,7 +2154,7 @@ function StoreFinancialTab({ storeId, wallet, withdrawals, onWithdraw }: {
                   { key: 'momo_name', label: 'MoMo Name' },
                   { key: 'network', label: 'Network' },
                   { key: 'status', label: 'Status' },
-                  { key: 'reference', label: 'Paystack Ref' },
+                  { key: 'reference', label: 'Reference' },
                   { key: 'source', label: 'Source' },
                   { key: 'notes', label: 'Notes' },
                   { key: 'failure_reason', label: 'Failure Reason' },
@@ -2209,7 +2213,7 @@ function StoreFinancialTab({ storeId, wallet, withdrawals, onWithdraw }: {
                       <TableHead className="whitespace-nowrap text-[11px] uppercase tracking-wider">Amount</TableHead>
                       <TableHead className="text-[11px] uppercase tracking-wider">MoMo Account</TableHead>
                       <TableHead className="text-[11px] uppercase tracking-wider">Status</TableHead>
-                      <TableHead className="text-[11px] uppercase tracking-wider">Paystack Ref</TableHead>
+                      <TableHead className="text-[11px] uppercase tracking-wider">Reference</TableHead>
                       <TableHead className="text-[11px] uppercase tracking-wider">Notes</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -2233,7 +2237,7 @@ function StoreFinancialTab({ storeId, wallet, withdrawals, onWithdraw }: {
             </div>
           )
         ) : storeId ? (
-          <StoreTransactionsTab storeId={storeId} />
+          <StoreTransactionsTab storeId={storeId} withdrawals={withdrawals} />
         ) : null}
       </div>
     </div>
@@ -2610,16 +2614,24 @@ function StoreAnalyticsHub({ storeId }: { storeId: string }) {
   );
 }
 
-function StoreTransactionsTab({ storeId }: { storeId: string }) {
+function StoreTransactionsTab({ storeId, withdrawals }: { storeId: string; withdrawals: Withdrawal[] }) {
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [orders, withdrawals] = await Promise.all([
-      supabase.from('store_orders' as any).select('id, created_at, amount_paid, profit, status, kind, buyer_phone, price_items(network, size), checker_products(name, exam_type), orders(short_id)').eq('store_id', storeId).order('created_at', { ascending: false }).limit(500),
-      supabase.from('store_withdrawals' as any).select('id, created_at, amount, status, momo_number, momo_name, paystack_reference, admin_notes').order('created_at', { ascending: false }).limit(200),
-    ]);
+    const orders = await supabase.from('store_orders' as any)
+      .select('id, created_at, amount_paid, profit, status, kind, buyer_phone, price_items(network, size), checker_products(name, exam_type), orders(short_id)')
+      .eq('store_id', storeId)
+      .order('created_at', { ascending: false })
+      .limit(500);
+    if (orders.error) {
+      console.error('Could not load store sales transactions:', orders.error);
+      setLoadError('Store sales could not be loaded. Withdrawal history is still shown.');
+    } else {
+      setLoadError(null);
+    }
     const orderRows = ((orders.data as any[]) || []).map((o: any) => ({
       kind: 'sale' as const,
       id: o.id,
@@ -2634,22 +2646,28 @@ function StoreTransactionsTab({ storeId }: { storeId: string }) {
       gross: Number(o.amount_paid || 0),
       status: o.status,
     }));
-    const wdRows = ((withdrawals.data as any[]) || []).map((w: any) => ({
-      kind: 'withdrawal' as const,
-      id: w.id,
-      created_at: w.created_at,
-      label: 'Withdrawal to MoMo',
-      reference: w.paystack_reference || '—',
-      counterparty: `${w.momo_number || ''} ${w.momo_name ? `(${w.momo_name})` : ''}`.trim(),
-      credit: 0,
-      debit: w.status === 'rejected' || w.status === 'failed' ? 0 : Number(w.amount || 0),
-      gross: Number(w.amount || 0),
-      status: w.status,
-    }));
-    const merged = [...orderRows, ...wdRows].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    const withdrawalRows = withdrawals.map(w => {
+      const isWalletTransfer = w.source === 'wallet';
+      const refunded = ['cancelled', 'failed', 'rejected', 'reversed'].includes(w.status);
+      return {
+        kind: isWalletTransfer ? 'wallet_transfer' as const : 'withdrawal' as const,
+        id: w.id,
+        created_at: w.created_at,
+        label: isWalletTransfer ? 'Profit transferred to main wallet' : 'Withdrawal to MoMo',
+        reference: w.paystack_reference || w.short_id || '—',
+        counterparty: isWalletTransfer
+          ? 'Main wallet'
+          : `${w.momo_number || ''} ${w.momo_name ? `(${w.momo_name})` : ''}`.trim(),
+        credit: 0,
+        debit: refunded ? 0 : Number(w.amount || 0),
+        gross: Number(w.amount || 0),
+        status: w.status,
+      };
+    });
+    const merged = [...orderRows, ...withdrawalRows].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     setRows(merged);
     setLoading(false);
-  }, [storeId]);
+  }, [storeId, withdrawals]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -2660,7 +2678,6 @@ function StoreTransactionsTab({ storeId }: { storeId: string }) {
     const channel = supabase
       .channel(`store-transactions-${storeId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'store_orders', filter: `store_id=eq.${storeId}` }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'store_withdrawals' }, refresh)
       .subscribe();
     return () => { if (t) clearTimeout(t); supabase.removeChannel(channel); };
   }, [storeId, load]);
@@ -2714,7 +2731,7 @@ function StoreTransactionsTab({ storeId }: { storeId: string }) {
               const amountDescription = r.credit > 0
                 ? 'Profit credit'
                 : r.debit > 0
-                  ? 'Payout debit'
+                  ? r.kind === 'wallet_transfer' ? 'Wallet transfer' : 'Payout debit'
                   : 'Profit pending';
               const counterparty = r.counterparty || (r.kind === 'withdrawal' ? 'Wallet Transfer' : 'Buyer details unavailable');
               return (
@@ -2759,7 +2776,7 @@ function StoreTransactionsTab({ storeId }: { storeId: string }) {
                 {rows.map(r => (
                   <TableRow key={`${r.kind}-${r.id}`}>
                     <TableCell className="whitespace-nowrap px-4 text-xs">{new Date(r.created_at).toLocaleString()}</TableCell>
-                    <TableCell className="px-4 text-xs capitalize">{r.kind === 'sale' ? 'Sale' : 'Withdrawal'}</TableCell>
+                    <TableCell className="px-4 text-xs capitalize">{r.kind === 'sale' ? 'Sale' : r.kind === 'wallet_transfer' ? 'Wallet transfer' : 'Withdrawal'}</TableCell>
                     <TableCell className="px-4 text-xs">{r.label}<div className="text-[10px] text-muted-foreground">{r.counterparty}</div></TableCell>
                     <TableCell className="whitespace-nowrap px-4 text-xs font-mono">{r.reference}</TableCell>
                     <TableCell className="whitespace-nowrap px-4 font-semibold text-emerald-600 dark:text-emerald-400">{r.credit > 0 ? formatGHS(r.credit) : '—'}</TableCell>
