@@ -1368,10 +1368,20 @@ function StoreOrdersTab({ storeId }: { storeId: string }) {
     return null;
   };
   const productLabel = (o: any) => {
-    if (o.kind === 'checker') return o.checker_products?.name || 'Result Checker';
-    const net = o.price_items?.network || o.orders?.network || '';
-    const size = o.price_items?.size || '';
-    return (net || size) ? `${net} ${size}`.trim() : 'Data Bundle';
+    if (o.kind === 'checker') return o.checker_products?.name || 'Results Checker';
+    const pi = o.price_items;
+    const rawNetwork = pi?.network || getNetworkFromPhone(o.buyer_phone) || 'Data';
+    const normalizedNetwork = String(rawNetwork).trim().toLowerCase().replace(/[\s_-]/g, '');
+    const network = normalizedNetwork === 'airteltigo' || normalizedNetwork === 'at'
+      ? 'AT'
+      : normalizedNetwork === 'mtn'
+        ? 'MTN'
+        : normalizedNetwork === 'telecel'
+          ? 'Telecel'
+          : rawNetwork;
+    const size = pi?.size;
+    if (size) return `${network} ${size}`;
+    return network === 'Data' ? 'Data Bundle' : `${network} Data Bundle`;
   };
   const checkerCount = orders.filter(isCheckerOrder).length;
   const filterCounts = {
