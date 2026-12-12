@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { CustomerLayout } from '@/components/CustomerLayout';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -13,7 +13,7 @@ import { Progress } from '@/components/ui/progress';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { formatGHS } from '@/lib/utils';
-import { Store, Menu, ArrowLeft, Plus, Copy, ExternalLink, TrendingUp, ShoppingBag, Wallet, Users, Loader2, Eye, ArrowDownToLine, Upload, MousePointerClick, ShoppingCart, CheckCircle2, Clock, AlertTriangle, XCircle, PauseCircle, Download, GraduationCap } from 'lucide-react';
+import { Store, Menu, ArrowLeft, Plus, Copy, ExternalLink, TrendingUp, ShoppingBag, Wallet, Users, Loader2, Eye, ArrowDownToLine, Upload, MousePointerClick, ShoppingCart, CheckCircle2, Clock, AlertTriangle, XCircle, PauseCircle, Download, GraduationCap, type LucideIcon } from 'lucide-react';
 import { StoreOnboardingTour } from '@/components/store/StoreOnboardingTour';
 import { exportRowsToCSV, csvTimestamp } from '@/lib/csv-export';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -752,10 +752,10 @@ function AnalyticsTab({ storeId, mode }: { storeId: string; mode: 'overview' | '
           {mode === 'overview' && (
             <>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <Chip label="Visitors today" value={String(summary.visitors_today || 0)} tone="teal" />
-                <Chip label="Visitors / 7d" value={String(summary.visitors_week || 0)} tone="purple" />
-                <Chip label="Visitors / 30d" value={String(summary.visitors_month || 0)} tone="amber" />
-                <Chip label="Conversion" value={`${Number(summary.conversion_rate || 0)}%`} tone="success" />
+                <Chip label="Visitors today" value={String(summary.visitors_today || 0)} />
+                <Chip label="Visitors / 7d" value={String(summary.visitors_week || 0)} />
+                <Chip label="Visitors / 30d" value={String(summary.visitors_month || 0)} />
+                <Chip label="Conversion" value={`${Number(summary.conversion_rate || 0)}%`} />
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <MetricCard label="Total Revenue" value={formatGHS(Number(summary.total_revenue || 0))} icon={TrendingUp} tone="primary" />
@@ -950,10 +950,10 @@ function AnalyticsTab({ storeId, mode }: { storeId: string; mode: 'overview' | '
           {mode === 'funnel' && (
             <>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <FunnelStep label="Visits" value={visits} pct={100} icon={Eye} tone="teal" />
-                <FunnelStep label="Product Clicks" value={clicks} pct={visits ? (clicks/visits)*100 : 0} icon={MousePointerClick} tone="purple" />
-                <FunnelStep label="Checkout Started" value={checkouts} pct={visits ? (checkouts/visits)*100 : 0} icon={ShoppingCart} tone="amber" />
-                <FunnelStep label="Purchased" value={completed} pct={visits ? (completed/visits)*100 : 0} icon={CheckCircle2} tone="success" highlight />
+                <FunnelStep label="Visits" value={visits} pct={100} icon={Eye} />
+                <FunnelStep label="Product Clicks" value={clicks} pct={visits ? (clicks/visits)*100 : 0} icon={MousePointerClick} />
+                <FunnelStep label="Checkout Started" value={checkouts} pct={visits ? (checkouts/visits)*100 : 0} icon={ShoppingCart} />
+                <FunnelStep label="Purchased" value={completed} pct={visits ? (completed/visits)*100 : 0} icon={CheckCircle2} highlight />
               </div>
               <Card className="p-4">
                 <h4 className="text-sm font-semibold mb-3">Conversion Funnel</h4>
@@ -987,65 +987,63 @@ function AnalyticsTab({ storeId, mode }: { storeId: string; mode: 'overview' | '
   );
 }
 
-function FunnelStep({ label, value, pct, icon: Icon, highlight, tone }: any) {
-  const map: Record<string, { wrap: string; box: string; val: string; bar: string }> = {
-    teal:    { wrap: 'border-teal/30 bg-gradient-to-br from-teal/10 to-teal/[0.02]',          box: 'icon-box icon-box-md icon-box-teal',      val: 'text-teal',    bar: 'bg-teal' },
-    purple:  { wrap: 'border-purple/30 bg-gradient-to-br from-purple/10 to-purple/[0.02]',    box: 'icon-box icon-box-md icon-box-purple',    val: 'text-purple',  bar: 'bg-purple' },
-    amber:   { wrap: 'border-amber/30 bg-gradient-to-br from-amber/10 to-amber/[0.02]',       box: 'icon-box icon-box-md icon-box-amber',     val: 'text-amber',   bar: 'bg-amber' },
-    success: { wrap: 'border-success/40 bg-gradient-to-br from-success/15 to-success/[0.03]', box: 'icon-box icon-box-md icon-box-success',   val: 'text-success', bar: 'bg-success' },
-  };
-  const t = map[tone] || map.teal;
+function FunnelStep({ label, value, pct, icon: Icon, highlight }: {
+  label: string;
+  value: ReactNode;
+  pct: number;
+  icon: LucideIcon;
+  highlight?: boolean;
+}) {
   const v = Math.max(0, Math.min(100, pct));
   return (
-    <Card className={`p-4 transition-all hover:-translate-y-0.5 hover:shadow-md ${t.wrap} ${highlight ? 'ring-1 ring-success/40' : ''}`}>
-      <div className="flex items-center gap-2 mb-2">
-        <div className={t.box}><Icon className="w-4 h-4" /></div>
-        <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">{label}</span>
+    <Card className="rounded-2xl border-border/60 bg-card/75 p-4 backdrop-blur-sm transition-all hover:border-border hover:shadow-sm">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="line-clamp-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground sm:text-[11px]">{label}</span>
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border/40 bg-muted/60 text-muted-foreground">
+          <Icon className="h-3.5 w-3.5" />
+        </div>
       </div>
-      <p className={`text-2xl font-bold ${t.val}`}>{value}</p>
-      <div className="mt-2 h-1.5 bg-muted rounded-full overflow-hidden">
-        <div className={`h-full ${t.bar} transition-all`} style={{ width: `${v}%` }} />
+      <p className={`font-mono text-xl font-bold tracking-tight sm:text-2xl ${highlight ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'}`}>{value}</p>
+      <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-muted">
+        <div className={`h-full transition-all ${highlight ? 'bg-emerald-500' : 'bg-primary'}`} style={{ width: `${v}%` }} />
       </div>
-      <p className="text-[11px] text-muted-foreground mt-1.5">{v.toFixed(1)}% of visits</p>
+      <p className="mt-1.5 text-[10px] text-muted-foreground">{v.toFixed(1)}% of visits</p>
     </Card>
   );
 }
 
-function RateRow({ label, pct, highlight }: any) {
+function RateRow({ label, pct, highlight }: { label: string; pct: number; highlight?: boolean }) {
   const v = Math.max(0, Math.min(100, pct));
   return (
     <div>
       <div className="flex justify-between text-xs mb-1">
-        <span>{label}</span>
-        <span className={highlight ? 'text-primary font-bold' : 'font-semibold'}>{v.toFixed(1)}%</span>
+        <span className="text-muted-foreground">{label}</span>
+        <span className={`font-mono ${highlight ? 'font-bold text-emerald-600 dark:text-emerald-400' : 'font-semibold'}`}>{v.toFixed(1)}%</span>
       </div>
-      <div className="h-2 bg-muted rounded-full overflow-hidden">
-        <div className={`h-full ${highlight ? 'bg-primary' : 'bg-primary/50'}`} style={{ width: `${v}%` }} />
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+        <div className={`h-full transition-all ${highlight ? 'bg-emerald-500' : 'bg-primary/70'}`} style={{ width: `${v}%` }} />
       </div>
     </div>
   );
 }
 
-function MetricCard({ label, value, icon: Icon, highlight, tone }: any) {
-  const tones: Record<string, { wrap: string; iconBox: string; value: string }> = {
-    primary:     { wrap: 'border-primary/30 bg-gradient-to-br from-primary/10 to-primary/[0.02]', iconBox: 'icon-box icon-box-md icon-box-primary', value: 'text-primary' },
-    success:     { wrap: 'border-success/30 bg-gradient-to-br from-success/10 to-success/[0.02]', iconBox: 'icon-box icon-box-md icon-box-success', value: 'text-success' },
-    teal:        { wrap: 'border-teal/30 bg-gradient-to-br from-teal/10 to-teal/[0.02]', iconBox: 'icon-box icon-box-md icon-box-teal', value: 'text-teal' },
-    purple:      { wrap: 'border-purple/30 bg-gradient-to-br from-purple/10 to-purple/[0.02]', iconBox: 'icon-box icon-box-md icon-box-purple', value: 'text-purple' },
-    amber:       { wrap: 'border-amber/30 bg-gradient-to-br from-amber/10 to-amber/[0.02]', iconBox: 'icon-box icon-box-md icon-box-amber', value: 'text-amber' },
-    warning:     { wrap: 'border-warning/30 bg-gradient-to-br from-warning/10 to-warning/[0.02]', iconBox: 'icon-box icon-box-md icon-box-warning', value: 'text-warning' },
-    destructive: { wrap: 'border-destructive/30 bg-gradient-to-br from-destructive/10 to-destructive/[0.02]', iconBox: 'icon-box icon-box-md icon-box-destructive', value: 'text-destructive' },
-  };
-  const t = tones[tone] || (highlight ? tones.primary : null);
+function MetricCard({ label, value, icon: Icon, highlight, tone }: {
+  label: string;
+  value: ReactNode;
+  icon: LucideIcon;
+  highlight?: boolean;
+  tone?: 'primary' | 'success' | 'teal' | 'purple' | 'amber' | 'warning' | 'destructive';
+}) {
+  const isPositive = tone === 'success' || highlight;
   return (
-    <Card className={`p-4 transition-all hover:-translate-y-0.5 hover:shadow-md ${t ? t.wrap : ''}`}>
-      <div className="flex items-center gap-2 mb-2">
-        <div className={t ? t.iconBox : 'icon-box icon-box-md icon-box-muted'}>
-          <Icon className="w-4 h-4" />
+    <Card className="rounded-2xl border-border/60 bg-card/75 p-4 backdrop-blur-sm transition-all hover:border-border hover:shadow-sm">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="line-clamp-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground sm:text-[11px]">{label}</span>
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border/40 bg-muted/60 text-muted-foreground">
+          <Icon className="h-3.5 w-3.5" />
         </div>
-        <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">{label}</span>
       </div>
-      <p className={`text-xl font-bold ${t ? t.value : 'text-foreground'}`}>{value}</p>
+      <p className={`font-mono text-xl font-bold tracking-tight sm:text-2xl ${isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'}`}>{value}</p>
     </Card>
   );
 }
@@ -1681,89 +1679,49 @@ function StoreFinancialOverviewCards({ wallet }: { wallet: WalletRow | null }) {
   const withdrawn = Number(wallet?.withdrawn_balance || 0);
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-      {/* 1. Available Profit */}
-      <div className="relative overflow-hidden rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/[0.10] via-emerald-500/[0.03] to-transparent p-4 sm:p-5 shadow-xs transition-all hover:shadow-md hover:-translate-y-0.5">
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-              <Wallet className="w-4 h-4" />
-            </div>
-            <span className="text-[11px] font-semibold tracking-wider uppercase text-emerald-700 dark:text-emerald-400">Available Profit</span>
-          </div>
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 shrink-0">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Ready
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="relative overflow-hidden rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.04] p-4 transition-all hover:shadow-sm dark:bg-emerald-500/[0.08] sm:p-5">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 sm:text-[11px]">Available Profit</span>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            Ready
           </span>
         </div>
-        <div className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground font-mono mt-2">
-          {formatGHS(available)}
-        </div>
-        <p className="text-[11px] text-muted-foreground mt-2 leading-relaxed">
-          Withdrawable instantly to main wallet or Mobile Money.
-        </p>
+        <p className="font-mono text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400 sm:text-3xl">{formatGHS(available)}</p>
+        <p className="mt-1 hidden text-[11px] text-muted-foreground sm:block">Withdrawable instantly to main wallet or Mobile Money.</p>
       </div>
 
-      {/* 2. Locked in Review */}
-      <div className="relative overflow-hidden rounded-2xl border border-sky-500/30 bg-gradient-to-br from-sky-500/[0.10] via-sky-500/[0.03] to-transparent p-4 sm:p-5 shadow-xs transition-all hover:shadow-md hover:-translate-y-0.5">
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-sky-500/20 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-              <Clock className="w-4 h-4" />
-            </div>
-            <span className="text-[11px] font-semibold tracking-wider uppercase text-sky-700 dark:text-sky-400">Locked in Review</span>
-          </div>
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/20 shrink-0">
-            In Flight
+      <div className="rounded-2xl border border-border/60 bg-card/75 p-4 backdrop-blur-sm transition-all hover:border-border hover:shadow-sm sm:p-5">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground sm:text-[11px]">Pending Settlement</span>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+            In flight
           </span>
         </div>
-        <div className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground font-mono mt-2">
-          {formatGHS(locked)}
-        </div>
-        <p className="text-[11px] text-muted-foreground mt-2 leading-relaxed">
-          MoMo payouts currently pending admin or Paystack processing.
-        </p>
+        <p className="font-mono text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{formatGHS(pending)}</p>
+        <p className="mt-1 hidden text-[11px] text-muted-foreground sm:block">Profit from active orders; automatically settles upon delivery.</p>
       </div>
 
-      {/* 3. Pending Settlement */}
-      <div className="relative overflow-hidden rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/[0.10] via-amber-500/[0.03] to-transparent p-4 sm:p-5 shadow-xs transition-all hover:shadow-md hover:-translate-y-0.5">
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-              <ShoppingBag className="w-4 h-4" />
-            </div>
-            <span className="text-[11px] font-semibold tracking-wider uppercase text-amber-700 dark:text-amber-400">Pending Settlement</span>
-          </div>
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/20 shrink-0">
-            In Delivery
+      <div className="rounded-2xl border border-border/60 bg-card/75 p-4 backdrop-blur-sm transition-all hover:border-border hover:shadow-sm sm:p-5">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground sm:text-[11px]">Locked in Review</span>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+            Review
           </span>
         </div>
-        <div className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground font-mono mt-2">
-          {formatGHS(pending)}
-        </div>
-        <p className="text-[11px] text-muted-foreground mt-2 leading-relaxed">
-          Profit from active orders; automatically settles upon delivery.
-        </p>
+        <p className="font-mono text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{formatGHS(locked)}</p>
+        <p className="mt-1 hidden text-[11px] text-muted-foreground sm:block">MoMo payouts currently pending admin or Paystack processing.</p>
       </div>
 
-      {/* 4. Total Cashed Out */}
-      <div className="relative overflow-hidden rounded-2xl border border-purple-500/30 bg-gradient-to-br from-purple-500/[0.10] via-purple-500/[0.03] to-transparent p-4 sm:p-5 shadow-xs transition-all hover:shadow-md hover:-translate-y-0.5">
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-              <ArrowDownToLine className="w-4 h-4" />
-            </div>
-            <span className="text-[11px] font-semibold tracking-wider uppercase text-purple-700 dark:text-purple-400">Total Cashed Out</span>
-          </div>
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/20 shrink-0">
-            <CheckCircle2 className="w-3 h-3" /> Lifetime
-          </span>
+      <div className="rounded-2xl border border-border/60 bg-card/75 p-4 backdrop-blur-sm transition-all hover:border-border hover:shadow-sm sm:p-5">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground sm:text-[11px]">Total Withdrawn</span>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">Lifetime</span>
         </div>
-        <div className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground font-mono mt-2">
-          {formatGHS(withdrawn)}
-        </div>
-        <p className="text-[11px] text-muted-foreground mt-2 leading-relaxed">
-          Cumulative profits successfully sent to wallet or MoMo.
-        </p>
+        <p className="font-mono text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{formatGHS(withdrawn)}</p>
+        <p className="mt-1 hidden text-[11px] text-muted-foreground sm:block">Cumulative profits successfully sent to wallet or MoMo.</p>
       </div>
     </div>
   );
@@ -2306,18 +2264,11 @@ function NotificationPreferencesPanel({ ownerUserId }: { ownerUserId: string }) 
   );
 }
 
-function Chip({ label, value, tone }: { label: string; value: string; tone: 'teal'|'purple'|'amber'|'success'|'primary' }) {
-  const map: Record<string, string> = {
-    teal: 'border-teal/30 bg-teal/10 text-teal',
-    purple: 'border-purple/30 bg-purple/10 text-purple',
-    amber: 'border-amber/30 bg-amber/10 text-amber',
-    success: 'border-success/30 bg-success/10 text-success',
-    primary: 'border-primary/30 bg-primary/10 text-primary',
-  };
+function Chip({ label, value }: { label: string; value: string }) {
   return (
-    <div className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 ${map[tone]}`}>
-      <span className="text-[10px] uppercase tracking-wider font-semibold opacity-80">{label}</span>
-      <span className="text-sm font-bold">{value}</span>
+    <div className="flex items-center justify-between gap-2 rounded-xl border border-border/50 bg-card/60 px-3 py-2 backdrop-blur-sm">
+      <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
+      <span className="font-mono text-sm font-bold text-foreground">{value}</span>
     </div>
   );
 }
