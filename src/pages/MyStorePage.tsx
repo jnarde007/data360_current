@@ -37,6 +37,7 @@ interface WalletRow { available_balance: number; pending_balance: number; withdr
 interface Withdrawal { id: string; source: 'payout' | 'legacy'; short_id?: string | null; amount: number; status: string; created_at: string; completed_at?: string | null; momo_number: string; momo_name: string; paystack_reference: string; admin_notes: string; failure_reason?: string | null; network?: string | null; }
 
 const PERIODS = [
+  { v: 'all', l: 'All Time' },
   { v: 'today', l: 'Today' },
   { v: 'week', l: 'This Week' },
   { v: 'month', l: 'This Month' },
@@ -51,7 +52,8 @@ function periodRange(period: string, from?: string, to?: string): { from: Date; 
   const end = new Date(now);
   end.setHours(23, 59, 59, 999);
   const start = new Date(now);
-  if (period === 'today') start.setHours(0, 0, 0, 0);
+  if (period === 'all') start.setTime(new Date('2024-01-01').getTime());
+  else if (period === 'today') start.setHours(0, 0, 0, 0);
   else if (period === 'week') { start.setDate(now.getDate() - 6); start.setHours(0, 0, 0, 0); }
   else if (period === 'month') { start.setDate(1); start.setHours(0, 0, 0, 0); }
   else if (period === 'year') { start.setMonth(0, 1); start.setHours(0, 0, 0, 0); }
@@ -764,6 +766,7 @@ function AnalyticsTab({ storeId, mode }: { storeId: string; mode: 'overview' | '
 
   const summary = data?.summary || {};
   const series = (data?.series || []).map((d: any) => ({ ...d, day: new Date(d.day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) }));
+  const hasChartData = (series || []).some((s: any) => Number(s.revenue || 0) > 0 || Number(s.orders || 0) > 0);
   const trafficTrend = (data?.traffic_trend || []).map((d: any) => ({ ...d, day: new Date(d.day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) }));
   const top = data?.top_products || [];
   const mostViewed = data?.most_viewed || [];
@@ -803,51 +806,44 @@ function AnalyticsTab({ storeId, mode }: { storeId: string; mode: 'overview' | '
         <>
           {mode === 'overview' && (
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <Chip label="Visitors today" value={String(summary.visitors_today || 0)} />
-                <Chip label="Visitors / 7d" value={String(summary.visitors_week || 0)} />
-                <Chip label="Visitors / 30d" value={String(summary.visitors_month || 0)} />
-                <Chip label="Conversion" value={`${Number(summary.conversion_rate || 0)}%`} />
-              </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <MetricCard label="Total Revenue" value={formatGHS(Number(summary.total_revenue || 0))} icon={TrendingUp} tone="primary" />
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <MetricCard label="Total Profit" value={formatGHS(Number(summary.total_profit || 0))} icon={TrendingUp} tone="success" />
-                <MetricCard label="Orders" value={String(summary.successful_orders || 0)} icon={ShoppingBag} tone="teal" />
-                <MetricCard label="Customers" value={String(summary.unique_customers || 0)} icon={Users} tone="purple" />
-                <MetricCard label="Avg Order Value" value={formatGHS(Number(summary.avg_order_value || 0))} icon={ShoppingBag} tone="warning" />
-                <MetricCard label="Visits" value={String(visits)} icon={Eye} tone="teal" />
-                <MetricCard label="Product Clicks" value={String(clicks)} icon={MousePointerClick} tone="purple" />
-                <MetricCard label="Avg Session" value={fmtSession(avgSession)} icon={Clock} tone="amber" />
+                <MetricCard label="Total Revenue" value={formatGHS(Number(summary.total_revenue || 0))} icon={Wallet} />
+                <MetricCard label="Orders Completed" value={String(completed)} icon={ShoppingBag} />
+                <MetricCard label="Store Visits" value={String(visits)} icon={Eye} />
               </div>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <Card className="p-4">
-                  <h4 className="text-sm font-semibold mb-3">Revenue & Profit Over Time</h4>
-                  <ResponsiveContainer width="100%" height={240}>
+              <div className="flex items-center justify-between gap-4 rounded-2xl border border-border/50 bg-muted/20 px-4 py-3">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Conversion rate</p>
+                  <p className="mt-0.5 font-mono text-sm font-semibold">{conv}%</p>
+                </div>
+                <div className="h-8 w-px bg-border/70" />
+                <div className="flex items-center gap-2">
+                  <MousePointerClick className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Product clicks</p>
+                    <p className="mt-0.5 font-mono text-sm font-semibold">{clicks}</p>
+                  </div>
+                </div>
+              </div>
+              {hasChartData && (
+                <Card className="rounded-2xl border-border/60 bg-card/75 p-4 backdrop-blur-sm">
+                  <h4 className="mb-3 text-sm font-semibold">Revenue &amp; Profit Over Time</h4>
+                  <ResponsiveContainer width="100%" height={260}>
                     <LineChart data={series}>
                       <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
                       <XAxis dataKey="day" fontSize={11} />
                       <YAxis fontSize={11} />
-                      <RTooltip />
-                      <Line type="monotone" dataKey="revenue" stroke="hsl(var(--primary))" strokeWidth={2} />
-                      <Line type="monotone" dataKey="profit" stroke="#22c55e" strokeWidth={2} />
+                      <RTooltip formatter={(value: number) => formatGHS(Number(value))} />
+                      <Legend />
+                      <Line type="monotone" name="Revenue" dataKey="revenue" stroke="hsl(var(--primary))" strokeWidth={2} />
+                      <Line type="monotone" name="Profit" dataKey="profit" stroke="#22c55e" strokeWidth={2} />
                     </LineChart>
                   </ResponsiveContainer>
                 </Card>
-                <Card className="p-4">
-                  <h4 className="text-sm font-semibold mb-3">Orders Over Time</h4>
-                  <ResponsiveContainer width="100%" height={240}>
-                    <BarChart data={series}>
-                      <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                      <XAxis dataKey="day" fontSize={11} />
-                      <YAxis fontSize={11} />
-                      <RTooltip />
-                      <Bar dataKey="orders" fill="hsl(var(--primary))" />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </Card>
-              </div>
-              <Card className="p-4">
-                <h4 className="text-sm font-semibold mb-3">Top Products</h4>
+              )}
+              <Card className="rounded-2xl border-border/60 bg-card/75 p-4 backdrop-blur-sm">
+                <h4 className="mb-3 text-sm font-semibold">Top Products</h4>
                 {top.length === 0 ? <p className="text-sm text-muted-foreground">No sales yet.</p> : (
                   <Table>
                     <TableHeader><TableRow><TableHead>Product</TableHead><TableHead>Variant</TableHead><TableHead>Orders</TableHead><TableHead>Revenue</TableHead><TableHead>Profit</TableHead></TableRow></TableHeader>
@@ -864,8 +860,8 @@ function AnalyticsTab({ storeId, mode }: { storeId: string; mode: 'overview' | '
                   </Table>
                 )}
               </Card>
-              <Card className="p-4">
-                <h4 className="text-sm font-semibold mb-3">Recent Orders</h4>
+              <Card className="rounded-2xl border-border/60 bg-card/75 p-4 backdrop-blur-sm">
+                <h4 className="mb-3 text-sm font-semibold">Recent Orders</h4>
                 {recent.length === 0 ? <p className="text-sm text-muted-foreground">No orders yet.</p> : (
                   <Table>
                     <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Order</TableHead><TableHead>Product</TableHead><TableHead>Buyer</TableHead><TableHead>Paid</TableHead><TableHead>Profit</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
@@ -2466,15 +2462,6 @@ function NotificationPreferencesPanel({ ownerUserId }: { ownerUserId: string }) 
         <Row k="_lock_first_sale" label="First sale celebration" desc="One-time SMS when your store gets its first paid order." locked />
       </div>
     </Card>
-  );
-}
-
-function Chip({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-2 rounded-xl border border-border/50 bg-card/60 px-3 py-2 backdrop-blur-sm">
-      <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
-      <span className="font-mono text-sm font-bold text-foreground">{value}</span>
-    </div>
   );
 }
 
