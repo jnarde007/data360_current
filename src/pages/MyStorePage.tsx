@@ -1163,7 +1163,7 @@ function StoreProductsTab({ storeId }: { storeId: string }) {
       const sp = dataMap[p.id];
       next[`data:${p.id}`] = {
         key: `data:${p.id}`, kind: 'data', productId: p.id, label1: p.network, label2: p.size, basePrice: Number(p.price),
-        price: sp ? String(sp.selling_price) : String(p.price),
+        price: Number(sp ? sp.selling_price : p.price).toFixed(2),
         active: sp ? sp.active : true,
         origPrice: sp ? Number(sp.selling_price) : Number(p.price),
         origActive: sp ? sp.active : true,
@@ -1174,7 +1174,7 @@ function StoreProductsTab({ storeId }: { storeId: string }) {
       const sp = checkerMap[c.id];
       next[`checker:${c.id}`] = {
         key: `checker:${c.id}`, kind: 'checker', productId: c.id, label1: c.name, label2: c.exam_type, basePrice: Number(c.price),
-        price: sp ? String(sp.selling_price) : String(c.price),
+        price: Number(sp ? sp.selling_price : c.price).toFixed(2),
         active: sp ? sp.active : true,
         origPrice: sp ? Number(sp.selling_price) : Number(c.price),
         origActive: sp ? sp.active : true,
@@ -1219,7 +1219,7 @@ function StoreProductsTab({ storeId }: { storeId: string }) {
     setSaving(true);
     const results = await Promise.all(dirtyKeys.map(k => {
       const r = drafts[k];
-      const p = parseFloat(r.price) || 0;
+      const p = (parseFloat(r.price) || 0).toFixed(2);
       return supabase.rpc('upsert_store_product' as any, {
         p_store_id: storeId, p_kind: r.kind, p_product_id: r.productId, p_selling_price: p, p_active: r.active,
       }).then(({ error }) => ({ key: k, error }));
@@ -1238,7 +1238,7 @@ function StoreProductsTab({ storeId }: { storeId: string }) {
     setDrafts(d => {
       const next = { ...d };
       Object.values(next).forEach(r => {
-        next[r.key] = { ...r, price: String(r.origPrice), active: r.origActive };
+        next[r.key] = { ...r, price: r.origPrice.toFixed(2), active: r.origActive };
       });
       return next;
     });
@@ -1344,6 +1344,12 @@ function DraftRowView({ row, onChange, showLabels, variant }: {
             step="0.01"
             value={row.price}
             onChange={e => onChange({ price: e.target.value })}
+            onBlur={() => {
+              const val = parseFloat(row.price);
+              if (!isNaN(val)) {
+                onChange({ price: val.toFixed(2) });
+              }
+            }}
             className={`w-28 ${belowBase ? 'border-destructive' : ''}`}
           />
         </TableCell>
@@ -1389,6 +1395,12 @@ function DraftRowView({ row, onChange, showLabels, variant }: {
               step="0.01"
               value={row.price}
               onChange={e => onChange({ price: e.target.value })}
+              onBlur={() => {
+                const val = parseFloat(row.price);
+                if (!isNaN(val)) {
+                  onChange({ price: val.toFixed(2) });
+                }
+              }}
               className={`h-9 pl-10 pr-2 font-mono text-sm ${belowBase ? 'border-destructive text-destructive' : ''}`}
             />
           </div>
