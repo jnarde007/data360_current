@@ -1784,15 +1784,24 @@ function RequestStorePayoutCard({ available, hasPending, onDone }: { available: 
     inFlight.current = true;
     setSubmitting(true);
     try {
-      const { data, error: rpcErr } = await supabase.rpc('request_store_payout' as any, {
+      const { data, error: rpcErr } = await supabase.rpc('request_store_payout', {
         p_amount: amt, p_momo_number: num, p_momo_name: name.trim(), p_network: network, p_idempotency_key: idemRef.current,
       });
-      const d = data as any;
-      if (rpcErr || !d?.success) {
-        setError(d?.error || 'Could not submit your request. Please try again.');
+      const payout = data && typeof data === 'object' && !Array.isArray(data) ? data : null;
+      if (rpcErr) {
+        console.error('Store MoMo payout RPC failed:', rpcErr);
+        setError(rpcErr.message || 'Could not submit your request. Please try again.');
         return;
       }
-      setResult({ amount: Number(d.amount ?? amt), short_id: d.short_id || '', created_at: d.created_at || new Date().toISOString() });
+      if (!payout || payout.success !== true) {
+        setError(typeof payout?.error === 'string' ? payout.error : 'Could not submit your request. Please try again.');
+        return;
+      }
+      setResult({
+        amount: typeof payout.amount === 'number' ? payout.amount : amt,
+        short_id: typeof payout.short_id === 'string' ? payout.short_id : '',
+        created_at: typeof payout.created_at === 'string' ? payout.created_at : new Date().toISOString(),
+      });
       toast({ title: 'Withdrawal request submitted successfully.' });
       idemRef.current = crypto.randomUUID();
       setAmount('');

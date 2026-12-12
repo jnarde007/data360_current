@@ -183,6 +183,13 @@
       "when": 1797075261530,
       "tag": "0025_instant_store_profit_wallet_transfer",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797077333570,
+      "tag": "0026_fix_store_wallet_rpc_guard",
+      "breakpoints": true
     }
   ]
 }
