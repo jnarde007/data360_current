@@ -39,21 +39,22 @@ Deno.serve(async (req) => {
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
   try {
-    const { data: config, error: configError } = await supabase
+    const configRes = await supabase
       .from("network_api_configs")
       .select("api_key, api_base_url")
       .eq("network", "MTN")
       .maybeSingle();
 
-    if (configError) throw configError;
+    if (configRes.error) throw configRes.error;
 
-    const powerGhApiKey = Deno.env.get("POWERGH_API_KEY") || config?.api_key || "";
+    const config = configRes.data;
+    const powerGhApiKey = config?.api_key || Deno.env.get("POWERTOP_API_KEY") || Deno.env.get("POWERGH_API_KEY") || "";
     const baseUrl = (config?.api_base_url || "https://www.powergh.top").replace(/\/+$/, "");
     const { data: orders, error } = await supabase
       .from("orders")
       .select("id, short_id, network, status, provider_name, provider_reference, provider_order_id, customer_id, bundle_size, total_amount, recipient_phone")
       .eq("network", "MTN")
-      .in("provider_name", ["PowerTop", "POWER GH TOP", "Portal-02"])
+      .in("provider_name", ["PowerTop", "POWER GH TOP", "powergh.top", "Portal-02"])
       .in("status", ["pending", "processing"])
       .order("created_at", { ascending: true })
       .limit(100);
@@ -69,7 +70,7 @@ Deno.serve(async (req) => {
     const powerGhOrders = orders.filter(order => order.provider_name !== "Portal-02");
     const portalOrders = orders.filter(order => order.provider_name === "Portal-02");
     if (powerGhOrders.length && !powerGhApiKey) {
-      throw new Error("POWERGH_API_KEY is not configured");
+      throw new Error("Power Top API key is not configured");
     }
     if (portalOrders.length && !config?.api_key) {
       throw new Error("MTN Portal-02 API key is not configured");
@@ -78,11 +79,13 @@ Deno.serve(async (req) => {
     let providerOrders: PowerGhOrder[] = [];
     if (powerGhOrders.length) {
       const response = await fetch(`${baseUrl}/api/v1/orders?limit=100`, {
-        headers: { Authorization: `Bearer ${powerGhApiKey}` },
+        headers: { Authorization: `Bearer ${powerGhApiKey}`, "Content-Type": "application/json" },
       });
       if (!response.ok) throw new Error(`Power GH order list failed with HTTP ${response.status}`);
-      const payload = await response.json();
-      providerOrders = Array.isArray(payload?.orders) ? payload.orders : [];
+      const ptData = await response.json();
+      providerOrders = Array.isArray(ptData?.orders)
+        ? ptData.orders
+        : Array.isArray(ptData?.data) ? ptData.data : [];
     }
 
     let updated = 0;
