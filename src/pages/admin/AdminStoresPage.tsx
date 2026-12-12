@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Card } from '@/components/ui/card';
@@ -11,20 +11,27 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { formatGHS } from '@/lib/utils';
-import { Store, Loader2, Pause, Play, Check, X, ExternalLink, TrendingUp, Eye, MousePointerClick, ShoppingCart, Trash2, Search, ArrowUpDown, Wallet, Copy, RotateCcw } from 'lucide-react';
+import { Store, Loader2, Pause, Play, Check, X, ExternalLink, TrendingUp, Eye, MousePointerClick, ShoppingCart, Trash2, Search, Wallet, Copy, RotateCcw, Menu, ChevronRight, MessageSquareText, CreditCard } from 'lucide-react';
 import { StatusBadge } from '@/components/StatusBadge';
 import { AdminLayout } from '@/components/AdminLayout';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Pagination } from '@/components/Pagination';
 import { format } from 'date-fns';
+import {
+  Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger,
+} from '@/components/ui/sheet';
 
 const PAGE_SIZE = 20;
 
 export default function AdminStoresPage() {
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('overview');
+  const [storeRows, setStoreRows] = useState<any[]>([]);
+  const [storeRowsLoaded, setStoreRowsLoaded] = useState(false);
   const [storesCount, setStoresCount] = useState(0);
   const [pendingWithdrawalsCount, setPendingWithdrawalsCount] = useState(0);
+  const [searchFocusRequest, setSearchFocusRequest] = useState(0);
+  const [walletSortRequest, setWalletSortRequest] = useState(0);
 
   const loadTabCounts = useCallback(async () => {
     const [storesResult, withdrawalsResult] = await Promise.all([
@@ -36,7 +43,10 @@ export default function AdminStoresPage() {
       toast({ title: 'Could not load store counts', description: error?.message, variant: 'destructive' });
       return;
     }
-    setStoresCount(Array.isArray(storesResult.data) ? storesResult.data.length : 0);
+    const rows = Array.isArray(storesResult.data) ? storesResult.data : [];
+    setStoreRows(rows);
+    setStoreRowsLoaded(true);
+    setStoresCount(rows.length);
     setPendingWithdrawalsCount(withdrawalsResult.count || 0);
   }, [toast]);
 
@@ -51,6 +61,8 @@ export default function AdminStoresPage() {
     const channel = supabase
       .channel('admin-store-tab-counts')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'store_orders' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'store_wallets' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'store_withdrawals' }, refresh)
       .subscribe();
     return () => {
@@ -78,9 +90,9 @@ export default function AdminStoresPage() {
           </div>
         </div>
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="flex w-full items-center gap-1.5 overflow-x-auto rounded-xl bg-muted/60 p-1 no-scrollbar sm:w-auto">
-            <TabsTrigger value="overview" className="shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-medium">Overview</TabsTrigger>
-            <TabsTrigger value="top" className="shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-medium">Top Stores</TabsTrigger>
+          <div className="flex min-w-0 items-center gap-2">
+            <TabsList className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto rounded-xl bg-muted/60 p-1 no-scrollbar sm:w-auto sm:flex-none">
+            <TabsTrigger value="overview" className="shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-medium">Dashboard</TabsTrigger>
             <TabsTrigger value="stores" className="shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-medium">
               All Stores <span className="ml-1 rounded-full bg-background/70 px-1.5 py-0.5 text-[10px] tabular-nums">({storesCount})</span>
             </TabsTrigger>
@@ -90,15 +102,83 @@ export default function AdminStoresPage() {
                 ({pendingWithdrawalsCount})
               </span>
             </TabsTrigger>
-            <TabsTrigger value="sms" className="shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-medium">
-              SMS Templates <span className="ml-1 rounded-full bg-background/70 px-1.5 py-0.5 text-[10px] tabular-nums">({SMS_EVENTS.length})</span>
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="overview"><GlobalOverview onOpenWithdrawals={() => setActiveTab('withdrawals')} /></TabsContent>
-          <TabsContent value="top"><TopStores /></TabsContent>
-          <TabsContent value="stores"><StoresList /></TabsContent>
+            </TabsList>
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button variant="outline" size="sm" className="shrink-0 gap-2 rounded-xl">
+                  Store Tools <Menu className="h-4 w-4" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent className="flex w-[min(90vw,380px)] flex-col gap-0 p-0">
+                <SheetHeader className="border-b border-border/50 px-5 pb-4 pt-6 pr-12 text-left">
+                  <SheetTitle className="text-base font-bold">Store Tools</SheetTitle>
+                  <SheetDescription>Shortcuts for store operations and platform settings.</SheetDescription>
+                </SheetHeader>
+                <div className="space-y-2.5 p-4">
+                  <SheetClose asChild>
+                    <button type="button" onClick={() => setActiveTab('sms')} className="group flex w-full items-center justify-between rounded-2xl border border-border/60 bg-card/60 p-3.5 text-left transition-colors hover:bg-muted/50">
+                      <span className="flex min-w-0 items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted/60 text-foreground group-hover:text-primary"><MessageSquareText className="h-4 w-4" /></span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold">SMS Notification Templates</span>
+                          <span className="block truncate text-[11px] text-muted-foreground">Edit owner message templates</span>
+                        </span>
+                      </span>
+                      <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" />
+                    </button>
+                  </SheetClose>
+                  <SheetClose asChild>
+                    <button type="button" onClick={() => {
+                      setSearchFocusRequest(request => request + 1);
+                      setActiveTab('stores');
+                    }} className="group flex w-full items-center justify-between rounded-2xl border border-border/60 bg-card/60 p-3.5 text-left transition-colors hover:bg-muted/50">
+                      <span className="flex min-w-0 items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted/60 text-foreground group-hover:text-primary"><Search className="h-4 w-4" /></span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold">Quick Store Search</span>
+                          <span className="block truncate text-[11px] text-muted-foreground">Find a store, owner, email, or phone</span>
+                        </span>
+                      </span>
+                      <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" />
+                    </button>
+                  </SheetClose>
+                  <SheetClose asChild>
+                    <Link to="/admin/payouts" className="group flex w-full items-center justify-between rounded-2xl border border-border/60 bg-card/60 p-3.5 text-left transition-colors hover:bg-muted/50">
+                      <span className="flex min-w-0 items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted/60 text-foreground group-hover:text-primary"><CreditCard className="h-4 w-4" /></span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold">Platform Payout Settings</span>
+                          <span className="block truncate text-[11px] text-muted-foreground">Open payout operations and controls</span>
+                        </span>
+                      </span>
+                      <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" />
+                    </Link>
+                  </SheetClose>
+                </div>
+              </SheetContent>
+            </Sheet>
+          </div>
+          <TabsContent value="overview">
+            <GlobalOverview
+              stores={storeRows}
+              storesLoaded={storeRowsLoaded}
+              onBrowseStores={() => setActiveTab('stores')}
+              onTopEarners={() => {
+                setWalletSortRequest(request => request + 1);
+                setActiveTab('stores');
+              }}
+              onOpenWithdrawals={() => setActiveTab('withdrawals')}
+              onOpenSms={() => setActiveTab('sms')}
+            />
+          </TabsContent>
+          <TabsContent value="stores"><StoresList focusSearchRequest={searchFocusRequest} walletSortRequest={walletSortRequest} /></TabsContent>
           <TabsContent value="withdrawals"><WithdrawalsList /></TabsContent>
-          <TabsContent value="sms"><SmsTemplates /></TabsContent>
+          <TabsContent value="sms">
+            <div className="mt-4">
+              <Button variant="ghost" size="sm" onClick={() => setActiveTab('overview')}>← Back to Dashboard</Button>
+            </div>
+            <SmsTemplates />
+          </TabsContent>
         </Tabs>
       </div>
     </AdminLayout>
@@ -110,7 +190,21 @@ function daysAgo(n: number): string {
   const d = new Date(); d.setDate(d.getDate() - n); d.setHours(0,0,0,0); return d.toISOString();
 }
 
-function GlobalOverview({ onOpenWithdrawals }: { onOpenWithdrawals: () => void }) {
+function GlobalOverview({
+  stores,
+  storesLoaded,
+  onBrowseStores,
+  onTopEarners,
+  onOpenWithdrawals,
+  onOpenSms,
+}: {
+  stores: any[];
+  storesLoaded: boolean;
+  onBrowseStores: () => void;
+  onTopEarners: () => void;
+  onOpenWithdrawals: () => void;
+  onOpenSms: () => void;
+}) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const load = useCallback(async (showSpinner = true) => {
@@ -156,10 +250,16 @@ function GlobalOverview({ onOpenWithdrawals }: { onOpenWithdrawals: () => void }
           label="Pending Payouts"
           value={formatGHS(Number(d.pending_withdrawals || 0))}
           icon={Wallet}
-          accent="amber"
+          accent={Number(d.pending_withdrawals || 0) > 0 ? 'amber' : 'blue'}
           valueClassName="font-mono font-bold"
           onClick={onOpenWithdrawals}
         />
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <QuickActionCard title="Browse All Stores" description="Review registered stores" icon={Store} onClick={onBrowseStores} />
+        <QuickActionCard title="Top Earners Leaderboard" description="Sort by available wallet balance" icon={TrendingUp} onClick={onTopEarners} />
+        <QuickActionCard title="Pending Withdrawals" description="Review owner payout requests" icon={Wallet} onClick={onOpenWithdrawals} />
+        <QuickActionCard title="SMS Templates" description="Manage owner notifications" icon={MessageSquareText} onClick={onOpenSms} />
       </div>
       <div className="grid grid-cols-2 divide-y divide-border/60 rounded-2xl border border-border/60 bg-card p-3 md:grid-cols-4 md:divide-x md:divide-y-0">
         <FunnelMetric label="Visits" value={visits.toLocaleString()} icon={Eye} />
@@ -167,7 +267,74 @@ function GlobalOverview({ onOpenWithdrawals }: { onOpenWithdrawals: () => void }
         <FunnelMetric label="Checkouts" value={checkouts.toLocaleString()} icon={ShoppingCart} />
         <FunnelMetric label="Conversion Rate" value={`${conv}%`} icon={TrendingUp} highlight />
       </div>
+      <TopProfitSpotlight stores={stores} loading={!storesLoaded} />
     </div>
+  );
+}
+
+function QuickActionCard({ title, description, icon: Icon, onClick }: { title: string; description: string; icon: typeof Store; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="group min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 rounded-2xl">
+      <Card className="flex h-full items-center gap-3 p-3.5 transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
+          <Icon className="h-4 w-4" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-xs font-semibold">{title}</span>
+          <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">{description}</span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+      </Card>
+    </button>
+  );
+}
+
+function TopProfitSpotlight({ stores, loading }: { stores: any[]; loading: boolean }) {
+  const topStores = useMemo(
+    () => [...stores].sort((a, b) => Number(b.total_profit || 0) - Number(a.total_profit || 0)).slice(0, 3),
+    [stores],
+  );
+  return (
+    <Card className="overflow-hidden rounded-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 px-4 py-3">
+        <div>
+          <h2 className="text-sm font-semibold">Top 3 Stores</h2>
+          <p className="text-[11px] text-muted-foreground">Lifetime store profit</p>
+        </div>
+        <TrendingUp className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+      </div>
+      {loading ? (
+        <div className="p-6 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin text-muted-foreground" /></div>
+      ) : topStores.length === 0 ? (
+        <p className="p-6 text-center text-xs text-muted-foreground">No registered stores yet.</p>
+      ) : (
+        <div className="divide-y divide-border/50">
+          {topStores.map((store, index) => {
+            const walletTotal = Number(store.wallet_available || 0) + Number(store.wallet_pending || 0);
+            return (
+              <Link key={store.store_id} to={`/admin/stores/${store.store_id}`} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40">
+                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                  index === 0 ? 'bg-amber-400/15 text-amber-700 dark:text-amber-300'
+                    : index === 1 ? 'bg-slate-400/15 text-slate-700 dark:text-slate-300'
+                      : 'bg-orange-500/10 text-orange-700 dark:text-orange-300'
+                }`}>#{index + 1}</span>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary">
+                  {(store.name || 'ST').slice(0, 2).toUpperCase()}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{store.name}</span>
+                  <span className="block truncate text-[11px] text-muted-foreground">{store.owner_name || 'Owner unavailable'} · {Number(store.total_orders || 0)} orders</span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className="block font-mono text-xs font-semibold tabular-nums text-success">{formatGHS(Number(store.total_profit || 0))}</span>
+                  <span className="block text-[10px] text-muted-foreground">Profit · Wallet {formatGHS(walletTotal)}</span>
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -215,111 +382,20 @@ function MetricCard({ label, value, icon: Icon, accent = 'blue', subtitle, value
   ) : content;
 }
 
-function TopStores() {
-  const [rows, setRows] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const load = useCallback(async (showSpinner = true) => {
-    if (showSpinner) setLoading(true);
-    const [{ data: topData }, { data: storeData }] = await Promise.all([
-      supabase.rpc('admin_top_stores' as any, {
-        p_from: daysAgo(30), p_to: new Date().toISOString(), p_limit: 25,
-      }),
-      supabase.rpc('admin_store_management_list' as any),
-    ]);
-    const stores = Array.isArray(storeData) ? storeData : [];
-    const storeById = new Map(stores.map(store => [store.store_id, store]));
-    const topRows = Array.isArray(topData) ? topData : [];
-    setRows(topRows
-      .filter(r => r.status !== 'deleted')
-      .map(r => {
-        const store = storeById.get(r.store_id);
-        return { ...r, owner_email: store?.owner_email, owner_phone: store?.owner_phone };
-      }));
-    if (showSpinner) setLoading(false);
-  }, []);
-  useEffect(() => { load(true); }, [load]);
-  useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | null = null;
-    const refresh = () => { if (t) clearTimeout(t); t = setTimeout(() => load(false), 500); };
-    const channel = supabase
-      .channel('admin-top-stores')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'store_orders' }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, refresh)
-      .subscribe();
-    return () => { if (t) clearTimeout(t); supabase.removeChannel(channel); };
-  }, [load]);
-  if (loading) return <Card className="p-8 text-center mt-4"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></Card>;
-  return (
-    <Card className="p-4 mt-4">
-      <h3 className="text-sm font-semibold mb-3">Top stores by revenue (last 30 days)</h3>
-      <div className="space-y-2 md:hidden">
-        {rows.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">No store sales in this period.</p>}
-        {rows.map((r: any, index: number) => (
-          <div key={r.store_id} className="rounded-2xl border border-border/60 bg-card/60 p-3.5">
-            <div className="flex items-start gap-3">
-              <span className={`flex h-9 min-w-[2.25rem] shrink-0 items-center justify-center rounded-full border px-1.5 font-mono text-xs font-bold ${
-                index === 0 ? 'border-amber-400/40 bg-amber-400/15 text-amber-700 dark:text-amber-300'
-                  : index === 1 ? 'border-slate-400/40 bg-slate-400/15 text-slate-700 dark:text-slate-300'
-                    : index === 2 ? 'border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-300'
-                      : 'border-border/60 bg-muted text-muted-foreground'
-              }`}>#{index + 1}</span>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary">
-                {(r.name || 'ST').slice(0, 2).toUpperCase()}
-              </div>
-              <div className="min-w-0 flex-1">
-                <a href={`/store/${r.slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1 truncate text-sm font-semibold text-foreground hover:text-primary hover:underline">
-                  <span className="truncate">{r.name}</span><ExternalLink className="h-3 w-3 shrink-0" />
-                </a>
-                <p className="truncate text-[11px] text-muted-foreground">{r.owner_name || 'Store owner'}</p>
-              </div>
-            </div>
-            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border/50 pt-3">
-              <div><p className="text-[9px] uppercase tracking-wide text-muted-foreground">Orders</p><p className="mt-0.5 font-mono text-sm font-semibold">{r.orders}</p></div>
-              <div><p className="text-[9px] uppercase tracking-wide text-muted-foreground">Revenue</p><p className="mt-0.5 font-mono text-xs font-semibold">{formatGHS(Number(r.revenue))}</p></div>
-              <div><p className="text-[9px] uppercase tracking-wide text-muted-foreground">Profit</p><p className="mt-0.5 font-mono text-xs font-semibold text-success">{formatGHS(Number(r.profit))}</p></div>
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="hidden overflow-x-auto md:block">
-        <Table>
-          <TableHeader className="bg-muted/90"><TableRow><TableHead>Rank</TableHead><TableHead>Store</TableHead><TableHead>Owner contact</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Orders</TableHead><TableHead className="text-right">Revenue</TableHead><TableHead className="text-right">Profit</TableHead><TableHead /></TableRow></TableHeader>
-          <TableBody>
-            {rows.length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-sm text-muted-foreground py-8">No store sales in this period.</TableCell></TableRow>}
-            {rows.map((r: any, index: number) => (
-              <TableRow key={r.store_id}>
-                <TableCell className="font-mono font-semibold text-muted-foreground">#{index + 1}</TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary">{(r.name || 'ST').slice(0, 2).toUpperCase()}</div>
-                    <a href={`/store/${r.slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 items-center gap-1 text-sm font-semibold text-foreground hover:text-primary hover:underline">{r.name}<ExternalLink className="h-3 w-3 shrink-0" /></a>
-                  </div>
-                </TableCell>
-                <TableCell className="text-xs">
-                  <div className="font-medium">{r.owner_name || '—'}</div>
-                  <div className="text-muted-foreground">{r.owner_email || 'No email'}</div>
-                  <div className="text-muted-foreground">{r.owner_phone || 'No phone'}</div>
-                </TableCell>
-                <TableCell><StatusBadge status={r.status} /></TableCell>
-                <TableCell className="text-right font-mono tabular-nums">{r.orders}</TableCell>
-                <TableCell className="text-right font-mono tabular-nums">{formatGHS(Number(r.revenue))}</TableCell>
-                <TableCell className="text-right font-mono font-semibold tabular-nums text-success">{formatGHS(Number(r.profit))}</TableCell>
-                <TableCell className="text-right"><Button asChild size="sm" variant="outline"><Link to={`/admin/stores/${r.store_id}`}>View Store <span aria-hidden="true">→</span></Link></Button></TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </Card>
-  );
-}
+type SortKey = 'created_at' | 'name' | 'total_profit' | 'total_revenue' | 'total_orders' | 'wallet_available' | 'last_activity_at';
 
+const STORE_SORT_OPTIONS: { key: SortKey; direction: 'asc' | 'desc'; label: string }[] = [
+  { key: 'created_at', direction: 'desc', label: 'Newest' },
+  { key: 'total_profit', direction: 'desc', label: 'Top Earners (Profit)' },
+  { key: 'total_revenue', direction: 'desc', label: 'Top Revenue' },
+  { key: 'total_orders', direction: 'desc', label: 'Most Orders' },
+  { key: 'name', direction: 'asc', label: 'Name (A–Z)' },
+];
 
-type SortKey = 'created_at' | 'name' | 'total_revenue' | 'total_orders' | 'wallet_available' | 'last_activity_at';
-
-function StoresList() {
+function StoresList({ focusSearchRequest, walletSortRequest }: { focusSearchRequest: number; walletSortRequest: number }) {
   const { toast } = useToast();
   const navigate = useNavigate();
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
@@ -344,6 +420,19 @@ function StoresList() {
   }, []);
 
   useEffect(() => { load(true); }, [load]);
+  useEffect(() => {
+    if (!focusSearchRequest) return;
+    setQ('');
+    setStatusFilter('all');
+    searchInputRef.current?.focus();
+  }, [focusSearchRequest]);
+  useEffect(() => {
+    if (!walletSortRequest) return;
+    setSortKey('wallet_available');
+    setSortDir('desc');
+    setStatusFilter('all');
+    setQ('');
+  }, [walletSortRequest]);
 
   useEffect(() => {
     let t: ReturnType<typeof setTimeout> | null = null;
@@ -481,20 +570,6 @@ function StoresList() {
     count: filter.value === 'all' ? rows.length : rows.filter(row => row.status === filter.value).length,
   }));
 
-  const SortHeader = ({ k, children, align }: { k: SortKey; children: React.ReactNode; align?: 'right' }) => (
-    <TableHead className={align === 'right' ? 'text-right' : ''}>
-      <button
-        onClick={() => {
-          if (sortKey === k) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
-          else { setSortKey(k); setSortDir('desc'); }
-        }}
-        className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
-      >
-        {children}<ArrowUpDown className="w-3 h-3 opacity-60" />
-      </button>
-    </TableHead>
-  );
-
   if (loading) return <Card className="p-8 text-center mt-4"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></Card>;
 
   return (
@@ -507,6 +582,7 @@ function StoresList() {
               placeholder="Search store, owner, email, phone…"
               value={q}
               onChange={e => setQ(e.target.value)}
+              ref={searchInputRef}
               className="pl-9 pr-9"
             />
             {q && (
@@ -517,44 +593,63 @@ function StoresList() {
           </div>
           <span className="ml-auto text-xs tabular-nums text-muted-foreground">{filtered.length} store{filtered.length === 1 ? '' : 's'}</span>
         </div>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter stores by status">
-          {statusFilters.map(filter => (
-            <button
-              key={filter.value}
-              type="button"
-              aria-pressed={statusFilter === filter.value}
-              onClick={() => setStatusFilter(filter.value)}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-                statusFilter === filter.value
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-muted/50 text-muted-foreground hover:bg-muted'
-              }`}
-            >
-              {filter.label} ({filter.count})
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter stores by status">
+            <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Status</span>
+            {statusFilters.map(filter => (
+              <button
+                key={filter.value}
+                type="button"
+                aria-pressed={statusFilter === filter.value}
+                onClick={() => setStatusFilter(filter.value)}
+                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                  statusFilter === filter.value ? 'bg-primary text-primary-foreground' : 'bg-muted/50 text-muted-foreground hover:bg-muted'
+                }`}
+              >
+                {filter.label} ({filter.count})
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Sort stores">
+            <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Sort by</span>
+            {STORE_SORT_OPTIONS.map(option => {
+              const active = sortKey === option.key && sortDir === option.direction;
+              return (
+                <button
+                  key={option.label}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setSortKey(option.key);
+                    setSortDir(option.direction);
+                  }}
+                  className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                    active ? 'bg-primary text-primary-foreground' : 'bg-muted/50 text-muted-foreground hover:bg-muted'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
       {/* Desktop table */}
-      <div className="hidden md:block overflow-x-auto">
-        <Table>
+      <div className="hidden md:block">
+        <Table className="table-auto">
           <TableHeader className="sticky top-0 z-10 bg-muted/90">
             <TableRow>
-              <SortHeader k="name">Store</SortHeader>
-              <TableHead>Owner</TableHead>
-              <TableHead>Contact</TableHead>
-              <SortHeader k="total_revenue" align="right">Revenue</SortHeader>
-              <SortHeader k="total_orders" align="right">Orders</SortHeader>
-              <SortHeader k="wallet_available" align="right">Wallet</SortHeader>
-              <TableHead>Status</TableHead>
-              <SortHeader k="last_activity_at">Last Activity</SortHeader>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead className="w-[28%]">Store</TableHead>
+              <TableHead className="w-[26%]">Owner &amp; Contact</TableHead>
+              <TableHead className="w-[15%]">Performance</TableHead>
+              <TableHead className="w-[15%]">Wallet</TableHead>
+              <TableHead className="w-[16%]">Status &amp; Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {pageRows.length === 0 && (
-              <TableRow><TableCell colSpan={9} className="text-center text-sm text-muted-foreground py-12">
+              <TableRow><TableCell colSpan={5} className="text-center text-sm text-muted-foreground py-12">
                 <Store className="w-8 h-8 mx-auto mb-2 opacity-30" />
                 No stores match these filters.
               </TableCell></TableRow>
@@ -565,62 +660,59 @@ function StoresList() {
                 onClick={() => navigate(`/admin/stores/${s.store_id}`)}
                 className="cursor-pointer"
               >
-                <TableCell>
-                  <div className="flex items-center gap-3">
+                <TableCell className="max-w-0">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     {s.logo_url ? (
-                      <img src={s.logo_url} alt="" className="w-9 h-9 rounded-lg object-cover border border-border/50" />
+                      <img src={s.logo_url} alt="" className="h-10 w-10 shrink-0 rounded-xl border border-border/50 object-cover" />
                     ) : (
-                      <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
-                        <Store className="w-4 h-4 text-primary" />
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary">
+                        {(s.name || 'ST').slice(0, 2).toUpperCase()}
                       </div>
                     )}
                     <div className="min-w-0">
-                      <div className="font-semibold text-sm truncate">{s.name}</div>
-                      <a href={`/store/${s.slug}`} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="text-[11px] text-muted-foreground hover:text-primary inline-flex items-center gap-1">
+                      <div className="truncate text-sm font-semibold">{s.name}</div>
+                      <a href={`/store/${s.slug}`} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="inline-flex max-w-full items-center gap-1 truncate text-[11px] text-muted-foreground hover:text-primary">
                         /{s.slug}<ExternalLink className="w-2.5 h-2.5" />
                       </a>
+                      <p className="truncate text-[10px] text-muted-foreground">
+                        {s.last_activity_at ? `Active ${format(new Date(s.last_activity_at), 'MMM d, yyyy')}` : 'No activity yet'}
+                      </p>
                     </div>
                   </div>
                 </TableCell>
-                <TableCell className="text-xs">
-                  <div className="font-medium">{s.owner_name || '—'}</div>
-                  {s.owner_username && <div className="text-muted-foreground">@{s.owner_username}</div>}
+                <TableCell className="max-w-0 text-xs">
+                  <p className="truncate font-semibold text-foreground">{s.owner_name || '—'}</p>
+                  <p className="truncate text-muted-foreground">{s.owner_email || 'No email'} · {s.owner_phone || 'No phone'}</p>
                 </TableCell>
-                <TableCell className="text-xs">
-                  <div className="truncate max-w-[180px]">{s.owner_email || '—'}</div>
-                  <div className="text-muted-foreground">{s.owner_phone || '—'}</div>
+                <TableCell className="max-w-0 text-xs">
+                  <p className="truncate font-mono font-semibold tabular-nums">{formatGHS(Number(s.total_revenue))}</p>
+                  <p className="text-muted-foreground">{s.total_orders} orders</p>
                 </TableCell>
-                <TableCell className="text-right font-mono font-semibold tabular-nums">{formatGHS(Number(s.total_revenue))}</TableCell>
-                <TableCell className="text-right text-xs">
-                  <div className="font-mono font-semibold tabular-nums">{s.total_orders}</div>
-                  <div className="text-[10px] text-muted-foreground">{s.successful_orders} ok · {s.pending_orders} pending</div>
+                <TableCell className="max-w-0 text-xs">
+                  <p className="truncate font-mono font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{formatGHS(Number(s.wallet_available))}</p>
+                  <p className="truncate font-mono text-[10px] text-muted-foreground tabular-nums">+{formatGHS(Number(s.wallet_pending))} pending</p>
                 </TableCell>
-                <TableCell className="text-right text-xs">
-                  <div className="font-mono font-semibold text-success tabular-nums">{formatGHS(Number(s.wallet_available))}</div>
-                  <div className="font-mono text-[10px] text-muted-foreground tabular-nums">+{formatGHS(Number(s.wallet_pending))} pending</div>
-                </TableCell>
-                <TableCell><StatusBadge status={s.status} /></TableCell>
-                <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                  {s.last_activity_at ? format(new Date(s.last_activity_at), 'MMM d, yyyy') : '—'}
-                </TableCell>
-                <TableCell>
-                  <div className="flex justify-end gap-1 flex-wrap">
+                <TableCell className="max-w-0">
+                  <div className="flex flex-col items-start gap-2">
+                    <StatusBadge status={s.status} />
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Button size="sm" variant="outline" className="h-7 px-2 text-[10px]" title="View Store" onClick={e => { e.stopPropagation(); navigate(`/admin/stores/${s.store_id}`); }}>
+                        <Eye className="mr-1 h-3 w-3" />View
+                      </Button>
                     {s.status === 'pending' && (
-                      <Button size="sm" onClick={(e) => openApproveDialog(s, e)}>
-                        <Check className="w-3.5 h-3.5 mr-1" />Approve
+                      <Button size="icon" variant="ghost" className="h-7 w-7" title="Approve store" aria-label="Approve store" onClick={(e) => openApproveDialog(s, e)}>
+                        <Check className="h-3.5 w-3.5" />
                       </Button>
                     )}
                     {s.status !== 'pending' && (
-                      <Button size="icon" variant="ghost" title={s.status === 'active' ? 'Suspend store' : 'Activate store'} aria-label={s.status === 'active' ? 'Suspend store' : 'Activate store'} onClick={(e) => toggleStatus(s, e)}>
-                        {s.status === 'active' ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                      <Button size="icon" variant="ghost" className="h-7 w-7" title={s.status === 'active' ? 'Suspend store' : 'Activate store'} aria-label={s.status === 'active' ? 'Suspend store' : 'Activate store'} onClick={(e) => toggleStatus(s, e)}>
+                        {s.status === 'active' ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                       </Button>
                     )}
-                    <Button size="icon" variant="ghost" title="Manage store" aria-label="Manage store" onClick={(e) => { e.stopPropagation(); navigate(`/admin/stores/${s.store_id}`); }}>
-                      <Eye className="h-4 w-4" />
+                    <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive" title="Delete store" aria-label="Delete store" onClick={(e) => openDeleteDialog(s, e)}>
+                      <Trash2 className="h-3.5 w-3.5" />
                     </Button>
-                    <Button size="icon" variant="ghost" title="Delete store" aria-label="Delete store" onClick={(e) => openDeleteDialog(s, e)} className="text-destructive hover:text-destructive">
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    </div>
                   </div>
                 </TableCell>
               </TableRow>
@@ -650,12 +742,16 @@ function StoresList() {
               <StatusBadge status={s.status} />
             </div>
 
-            <div className="grid grid-cols-3 border-y border-border/50 bg-muted/30">
-              <div className="min-w-0 border-r border-border/50 px-2 py-2.5 text-center">
+            <div className="grid grid-cols-2 border-y border-border/50 bg-muted/30 sm:grid-cols-4">
+              <div className="min-w-0 border-b border-r border-border/50 px-2 py-2.5 text-center sm:border-b-0">
                 <p className="text-[9px] font-medium uppercase tracking-wide text-muted-foreground">Rev</p>
                 <p className="mt-0.5 truncate font-mono text-xs font-semibold tabular-nums">{formatGHS(Number(s.total_revenue))}</p>
               </div>
-              <div className="min-w-0 border-r border-border/50 px-2 py-2.5 text-center">
+              <div className="min-w-0 border-b border-border/50 px-2 py-2.5 text-center sm:border-b-0 sm:border-r">
+                <p className="text-[9px] font-medium uppercase tracking-wide text-muted-foreground">Profit</p>
+                <p className="mt-0.5 truncate font-mono text-xs font-semibold tabular-nums text-success">{formatGHS(Number(s.total_profit))}</p>
+              </div>
+              <div className="min-w-0 border-r border-border/50 px-2 py-2.5 text-center sm:border-r">
                 <p className="text-[9px] font-medium uppercase tracking-wide text-muted-foreground">Orders</p>
                 <p className="mt-0.5 font-mono text-xs font-semibold tabular-nums">{s.total_orders}</p>
               </div>
