@@ -163,7 +163,7 @@ export default function AdminFulfillmentQueuePage() {
   const [targetOrdersForSend, setTargetOrdersForSend] = useState<TargetOrder[]>([]);
   const [sendingToApi, setSendingToApi] = useState(false);
   const [sendTargetOrder, setSendTargetOrder] = useState<QueueOrder | null>(null);
-  const [chosenProvider, setChosenProvider] = useState<'PowerGH' | 'iGet' | 'PowerConnect' | 'Portal-02'>('PowerGH');
+  const [chosenProvider, setChosenProvider] = useState<'PowerTop' | 'iGet'>('PowerTop');
   const [sendingChoice, setSendingChoice] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkRunning, setBulkRunning] = useState(false);
@@ -254,7 +254,7 @@ export default function AdminFulfillmentQueuePage() {
         await supabase.from('orders').update({ status: 'pending' }).eq('id', id);
       }
       const { data, error } = await supabase.functions.invoke('deliver-order', {
-        body: { order_id: id, admin_send: true, target_provider: targetProvider }
+        body: { order_id: id, admin_send: true, provider_override: targetProvider }
       });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
@@ -439,10 +439,8 @@ export default function AdminFulfillmentQueuePage() {
 
           <div className="space-y-2.5 py-3">
             {[
-              { id: 'PowerGH', name: 'POWER GH TOP', desc: 'Automated delivery via Power GH Developer API' },
+              { id: 'PowerTop', name: 'PowerTop', desc: 'Automated delivery via PowerTop Developer API' },
               { id: 'iGet', name: 'iGet API', desc: 'Direct bundle delivery via iGet' },
-              { id: 'PowerConnect', name: 'PowerConnect', desc: 'Alternative MTN REST provider' },
-              { id: 'Portal-02', name: 'Portal-02', desc: 'Official Portal-02 endpoint' },
             ].map(p => (
               <button
                 key={p.id}
@@ -479,7 +477,7 @@ export default function AdminFulfillmentQueuePage() {
                 setSendingChoice(false);
               }}
             >
-              {sendingChoice ? 'Submitting…' : `Send to ${chosenProvider === 'PowerGH' ? 'POWER GH TOP' : chosenProvider}`}
+              {sendingChoice ? 'Submitting…' : `Send to ${chosenProvider}`}
             </Button>
           </DialogFooter>
         </DialogContent>

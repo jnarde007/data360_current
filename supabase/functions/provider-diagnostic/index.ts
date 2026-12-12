@@ -28,7 +28,7 @@ type Action = "balance" | "status_lookup";
 
 interface Body {
   action: Action;
-  provider: "iGet" | "Portal-02";
+  provider: "iGet" | "PowerTop";
   confirmation_token: string;
   reference?: string; // for status_lookup
 }
@@ -78,14 +78,17 @@ Deno.serve(async (req) => {
   if (cfgErr) return json(500, { error: "config_lookup_failed" });
 
   const providerConfig = (config || []).find(
-    (c: { extra_params: { provider?: string } | null }) =>
-      (c.extra_params?.provider || "").toLowerCase() === body.provider.toLowerCase()
+    (c: { network: string; extra_params: { provider?: string } | null }) =>
+      body.provider === "PowerTop"
+        ? c.network === "MTN"
+        : (c.extra_params?.provider || "").toLowerCase() === body.provider.toLowerCase()
   );
+  const powerTopBaseUrl = (providerConfig?.api_base_url || "https://powergh.top").replace(/\/+$/, "");
 
   let endpoint = "";
   if (body.action === "balance") {
-    if (body.provider === "Portal-02" && providerConfig?.api_base_url) {
-      endpoint = `${providerConfig.api_base_url}/balance`;
+    if (body.provider === "PowerTop") {
+      endpoint = `${powerTopBaseUrl}/api/v1/balance`;
     } else if (body.provider === "iGet") {
       return json(400, {
         error: "iGet does not expose a balance API. Check the iGet dashboard.",
@@ -94,9 +97,9 @@ Deno.serve(async (req) => {
   } else {
     if (!body.reference) return json(400, { error: "reference required for status_lookup" });
     if (body.provider === "iGet" && providerConfig?.api_base_url) {
-      endpoint = `${providerConfig.api_base_url}/api/developer/orders/reference/${body.reference}`;
-    } else if (body.provider === "Portal-02" && providerConfig?.api_base_url) {
-      endpoint = `${providerConfig.api_base_url}/order/reference/${body.reference}`;
+      endpoint = `${providerConfig.api_base_url}/api/developer/orders/reference/${encodeURIComponent(body.reference)}`;
+    } else if (body.provider === "PowerTop") {
+      endpoint = `${powerTopBaseUrl}/api/v1/orders/${encodeURIComponent(body.reference)}`;
     }
   }
   if (!endpoint) return json(400, { error: "provider_not_configured" });
@@ -131,11 +134,13 @@ Deno.serve(async (req) => {
 
   // Outbound call — keys never leave the server.
   try {
-    const apiKey = providerConfig!.api_key || Deno.env.get("IGET_API_KEY") || "";
+    const apiKey = body.provider === "PowerTop"
+      ? Deno.env.get("POWERGH_API_KEY") || Deno.env.get("POWERTOP_API_KEY") || providerConfig?.api_key || ""
+      : providerConfig?.api_key || Deno.env.get("IGET_API_KEY") || "";
     const headers: Record<string, string> =
       body.provider === "iGet"
         ? { "X-API-Key": apiKey }
-        : { "x-api-key": apiKey };
+        : { Authorization: `Bearer ${apiKey}` };
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 15000);
     const resp = await fetch(endpoint, { method: "GET", headers, signal: ctrl.signal });

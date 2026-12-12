@@ -17,46 +17,60 @@ interface ProbeResult {
   supported: boolean;
 }
 
-async function probePortal02(baseUrl: string, apiKey: string): Promise<ProbeResult> {
+async function probePowerTop(baseUrl: string, apiKey: string): Promise<ProbeResult> {
+  if (!apiKey) {
+    return {
+      provider: "PowerTop",
+      status: "offline",
+      balance: null,
+      currency: "GHS",
+      error: "PowerTop API key is not configured",
+      supported: true,
+    };
+  }
+
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 15000);
   try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 15000);
-    const res = await fetch(`${baseUrl}/balance`, {
+    const res = await fetch(`${baseUrl}/api/v1/balance`, {
       method: "GET",
-      headers: { "x-api-key": apiKey },
+      headers: { Authorization: `Bearer ${apiKey}` },
       signal: ctrl.signal,
     });
-    clearTimeout(t);
     const text = await res.text();
     let json: any = null;
     try { json = JSON.parse(text); } catch {}
-    if (!res.ok || !json?.success) {
+    const balanceValue = json?.balance ?? json?.data?.balance;
+    const balance = Number(balanceValue);
+    if (!res.ok || json?.success === false || !Number.isFinite(balance)) {
       return {
-        provider: "Portal-02",
+        provider: "PowerTop",
         status: "offline",
         balance: null,
-        currency: null,
+        currency: "GHS",
         error: `HTTP ${res.status}: ${text.slice(0, 200)}`,
         supported: true,
       };
     }
     return {
-      provider: "Portal-02",
+      provider: "PowerTop",
       status: "online",
-      balance: typeof json.balance === "number" ? json.balance : Number(json.balance),
+      balance,
       currency: json.currency || "GHS",
       error: null,
       supported: true,
     };
   } catch (e) {
     return {
-      provider: "Portal-02",
+      provider: "PowerTop",
       status: "offline",
       balance: null,
-      currency: null,
+      currency: "GHS",
       error: (e as Error).message,
       supported: true,
     };
+  } finally {
+    clearTimeout(t);
   }
 }
 
@@ -81,30 +95,17 @@ Deno.serve(async (req) => {
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
   try {
-    // Get Portal-02 config (any network whose provider is Portal-02; canonically MTN)
-    const { data: configs } = await supabase
+    const { data: mtnConfig, error: configError } = await supabase
       .from("network_api_configs")
-      .select("network, api_key, api_base_url, extra_params");
-
-    const portalConfig = (configs || []).find(
-      (c: any) => (c.extra_params?.provider || "").toLowerCase() === "portal-02"
-    );
+      .select("api_key, api_base_url")
+      .eq("network", "MTN")
+      .maybeSingle();
+    if (configError) throw configError;
 
     const results: ProbeResult[] = [];
-
-    if (portalConfig?.api_key && portalConfig?.api_base_url) {
-      results.push(await probePortal02(portalConfig.api_base_url, portalConfig.api_key));
-    } else {
-      results.push({
-        provider: "Portal-02",
-        status: "offline",
-        balance: null,
-        currency: null,
-        error: "Portal-02 API not configured",
-        supported: true,
-      });
-    }
-
+    const apiKey = Deno.env.get("POWERGH_API_KEY") || Deno.env.get("POWERTOP_API_KEY") || mtnConfig?.api_key || "";
+    const baseUrl = (mtnConfig?.api_base_url || "https://powergh.top").replace(/\/+$/, "");
+    results.push(await probePowerTop(baseUrl, apiKey));
     results.push(probeIget());
 
     // Load thresholds
@@ -112,13 +113,13 @@ Deno.serve(async (req) => {
       .from("platform_settings")
       .select("key, value")
       .in("key", [
-        "provider_balance_threshold_portal_02",
+        "provider_balance_threshold_powertop",
         "provider_balance_threshold_iget",
       ]);
     const settingsMap: Record<string, string> = {};
     (settings || []).forEach((s: any) => { settingsMap[s.key] = s.value; });
     const thresholds: Record<string, number> = {
-      "Portal-02": Number(settingsMap.provider_balance_threshold_portal_02 || "100"),
+      "PowerTop": Number(settingsMap.provider_balance_threshold_powertop || "100"),
       "iGet": Number(settingsMap.provider_balance_threshold_iget || "100"),
     };
 

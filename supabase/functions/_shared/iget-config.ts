@@ -4,7 +4,7 @@ export interface IgetNetworkConfig {
   api_base_url?: string | null;
 }
 
-// MTN's network row belongs to Portal-02. Never use its URL or key for iGet.
+// MTN's network row belongs to PowerTop. Never use its URL or key for iGet.
 // Keep the same shared-account key precedence for submission and status checks.
 export function resolveIgetConfig(
   network: string,

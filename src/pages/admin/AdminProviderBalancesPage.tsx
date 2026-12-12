@@ -69,7 +69,7 @@ export default function AdminProviderBalancesPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [thresholds, setThresholds] = useState<Record<string, string>>({
-    provider_balance_threshold_portal_02: "100",
+    provider_balance_threshold_powertop: "100",
     provider_balance_threshold_iget: "100",
   });
   const [savingThresholds, setSavingThresholds] = useState(false);
@@ -86,12 +86,12 @@ export default function AdminProviderBalancesPage() {
         .from("platform_settings")
         .select("key, value")
         .in("key", [
-          "provider_balance_threshold_portal_02",
+          "provider_balance_threshold_powertop",
           "provider_balance_threshold_iget",
         ]),
     ]);
-    setRows((cur || []) as BalanceRow[]);
-    setHistory((hist || []) as HistoryRow[]);
+    setRows(((cur || []) as BalanceRow[]).filter(r => r.provider === "PowerTop" || r.provider === "iGet"));
+    setHistory(((hist || []) as HistoryRow[]).filter(r => r.provider === "PowerTop" || r.provider === "iGet"));
     if (settings) {
       const m: Record<string, string> = { ...thresholds };
       settings.forEach((s: any) => { m[s.key] = s.value; });
@@ -141,8 +141,8 @@ export default function AdminProviderBalancesPage() {
 
   const thresholdFor = (provider: string) =>
     Number(
-      provider === "Portal-02"
-        ? thresholds.provider_balance_threshold_portal_02
+      provider === "PowerTop"
+        ? thresholds.provider_balance_threshold_powertop
         : thresholds.provider_balance_threshold_iget
     );
 
@@ -179,7 +179,9 @@ export default function AdminProviderBalancesPage() {
                   <div key={r.provider} className="glass-card glow-border p-5 space-y-3">
                     <div className="flex items-start justify-between">
                       <div>
-                        <h3 className="font-display font-semibold text-foreground text-lg">{r.provider}</h3>
+                        <h3 className="font-display font-semibold text-foreground text-lg">
+                          {r.provider === "PowerTop" ? "Power Top" : r.provider}
+                        </h3>
                         <p className="text-xs text-muted-foreground">
                           Last checked {r.last_checked_at ? formatDistanceToNow(new Date(r.last_checked_at), { addSuffix: true }) : "—"}
                         </p>
@@ -218,12 +220,12 @@ export default function AdminProviderBalancesPage() {
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <Label>Portal-02 (GHS)</Label>
+                  <Label>Power Top (GHS)</Label>
                   <Input
                     type="number"
-                    value={thresholds.provider_balance_threshold_portal_02}
+                    value={thresholds.provider_balance_threshold_powertop}
                     onChange={(e) =>
-                      setThresholds((t) => ({ ...t, provider_balance_threshold_portal_02: e.target.value }))
+                      setThresholds((t) => ({ ...t, provider_balance_threshold_powertop: e.target.value }))
                     }
                     className="mt-1"
                   />

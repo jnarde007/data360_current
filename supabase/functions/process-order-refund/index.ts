@@ -15,7 +15,7 @@ const json = (body: unknown, status = 200) =>
 /**
  * Unified automatic refund processor.
  *
- * Trigger: a provider (Portal-02 / iGet) confirmed the order was refunded on
+ * Trigger: a provider (PowerTop / iGet) confirmed the order was refunded on
  * their side, or an admin retries a stuck refund.
  *
  * Destination policy (account-based, NOT buyer_type):
@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
     const {
       order_id,
       provider_reference = "",
-      provider_name = "Portal-02",
+      provider_name = "PowerTop",
       amount = null,
       reason = "Provider confirmed refund",
       access_token,

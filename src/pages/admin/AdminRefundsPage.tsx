@@ -124,7 +124,7 @@ export default function AdminRefundsPage() {
     setBusy(true);
     const { data, error } = await invokeAdminFunction('process-order-refund', {
       order_id: row.order_id,
-      provider_name: row.provider_name || 'Portal-02',
+      provider_name: row.provider_name || 'PowerTop',
       provider_reference: row.provider_reference || '',
       reason: 'Admin retry',
     });

@@ -1092,7 +1092,7 @@ export type Database = {
           active_provider: string
           iget_api_enabled: boolean
           iget_bundle_type: string
-          portal02_api_enabled: boolean
+          powertop_api_enabled: boolean
           singleton: boolean
           switched_at: string | null
           switched_by: string | null
@@ -1101,7 +1101,7 @@ export type Database = {
           active_provider?: string
           iget_api_enabled?: boolean
           iget_bundle_type?: string
-          portal02_api_enabled?: boolean
+          powertop_api_enabled?: boolean
           singleton?: boolean
           switched_at?: string | null
           switched_by?: string | null
@@ -1110,7 +1110,7 @@ export type Database = {
           active_provider?: string
           iget_api_enabled?: boolean
           iget_bundle_type?: string
-          portal02_api_enabled?: boolean
+          powertop_api_enabled?: boolean
           singleton?: boolean
           switched_at?: string | null
           switched_by?: string | null

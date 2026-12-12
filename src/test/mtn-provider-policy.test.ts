@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { resolveMtnProvider, validateMtnIgetPurchase, mapMtnIgetStatus, mustHoldMtnSubmission, capacitiesFromCatalog } from '../../supabase/functions/_shared/mtn-provider-policy';
+import { resolveMtnProvider, validateMtnIgetPurchase, mapIgetStatus, mustHoldMtnSubmission, capacitiesFromCatalog } from '../../supabase/functions/_shared/mtn-provider-policy';
 
 describe('MTN provider safeguards', () => {
-  it('uses the saved Portal02 provider, not a later selection', () => {
-    expect(resolveMtnProvider({ provider_name: 'Portal-02', provider_routing_version: 1 })).toBe('Portal-02');
+  it('uses the saved PowerTop provider, not a later selection', () => {
+    expect(resolveMtnProvider({ provider_name: 'PowerTop', provider_routing_version: 1 })).toBe('PowerTop');
   });
   it('uses the saved iGet provider, not a later selection', () => {
     expect(resolveMtnProvider({ provider_name: 'iGet', provider_routing_version: 1 })).toBe('iGet');
   });
-  it('uses the saved PowerGH provider, not a later selection', () => {
-    expect(resolveMtnProvider({ provider_name: 'PowerGH', provider_routing_version: 1 })).toBe('PowerGH');
+  it('uses the saved PowerTop alias, not a later selection', () => {
+    expect(resolveMtnProvider({ provider_name: 'POWER GH TOP', provider_routing_version: 1 })).toBe('POWER GH TOP');
   });
-  it('keeps unassigned legacy MTN orders on Portal02', () => {
-    expect(resolveMtnProvider({ provider_name: '', provider_routing_version: 0 })).toBe('Portal-02');
+  it('keeps unassigned legacy MTN orders manual', () => {
+    expect(resolveMtnProvider({ provider_name: '', provider_routing_version: 0 })).toBe('Manual');
   });
   it('rejects missing provider on newly pinned orders', () => {
     expect(() => resolveMtnProvider({ provider_name: '', provider_routing_version: 1 })).toThrow();
@@ -39,11 +39,11 @@ describe('MTN provider safeguards', () => {
   it('rejects malformed recipient numbers', () => {
     expect(() => validateMtnIgetPurchase('0241234', 1, 'mtnup2u', catalog)).toThrow();
   });
-  it.each(['pending', 'processing', undefined, 'success', 'delivered', 201])('does not deliver on status %s', status => {
-    expect(mapMtnIgetStatus(status)).not.toBe('delivered');
+  it.each(['pending', 'processing', undefined, 'queued', 'accepted', 201])('does not deliver on status %s', status => {
+    expect(mapIgetStatus(status)).not.toBe('delivered');
   });
-  it('delivers only when provider confirms completed', () => {
-    expect(mapMtnIgetStatus('completed')).toBe('delivered');
+  it.each(['completed', 'success', 'delivered'])('delivers only when provider confirms %s', status => {
+    expect(mapIgetStatus(status)).toBe('delivered');
   });
   it('holds uncertain submissions without purchase retry', () => {
     expect(mustHoldMtnSubmission({ provider_submission_uncertain: true })).toBe(true);

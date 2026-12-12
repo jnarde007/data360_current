@@ -8,7 +8,6 @@ import {
   capacitiesFromCatalog,
   isPowerGhProvider,
   mapPowerGhStatus,
-  mapPowerConnectStatus,
 } from "../_shared/mtn-provider-policy.ts";
 
 const corsHeaders = {
@@ -42,7 +41,14 @@ serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const reqBody = await req.json().catch(() => ({}));
-    const { order_id, admin_send, provider_override, bundle_type: overrideBundleType } = reqBody;
+    const {
+      order_id,
+      admin_send,
+      provider_override: requestedProviderOverride,
+      target_provider: targetProvider,
+      bundle_type: overrideBundleType,
+    } = reqBody;
+    const provider_override = requestedProviderOverride || targetProvider;
     const isAdminSend = admin_send === true;
 
     if (!order_id) {
@@ -142,12 +148,22 @@ serve(async (req) => {
       .eq("network", order.network)
       .single();
 
+    let mtnSettings: { powertop_api_enabled: boolean; iget_api_enabled: boolean } | null = null;
+    if (order.network === "MTN") {
+      const { data, error } = await supabase
+        .from("mtn_provider_settings")
+        .select("powertop_api_enabled, iget_api_enabled")
+        .eq("singleton", true)
+        .maybeSingle();
+      if (error) throw error;
+      mtnSettings = data;
+    }
+
     // If Admin explicitly chose a provider override, re-pin immediately
     if (isAdminSend && provider_override) {
       let targetBundle = overrideBundleType;
       if (!targetBundle) {
-        if (provider_override === 'POWER GH TOP') targetBundle = 'mtn1';
-        else if (provider_override === 'PowerConnect') targetBundle = 'mtn2';
+        if (isPowerGhProvider(provider_override)) targetBundle = 'mtn1';
         else if (provider_override === 'iGet') targetBundle = order.network === 'MTN' ? 'mtnup2u' : (config?.extra_params?.bundle_type || 'default');
       }
 
@@ -168,9 +184,15 @@ serve(async (req) => {
 
     // If automated/customer order: check if global API is enabled
     if (!isAdminSend) {
+      const mtnUnassignedApiEnabled = order.network === 'MTN'
+        && !order.provider_name
+        && !order.provider_routing_version
+        && !!(mtnSettings?.powertop_api_enabled || mtnSettings?.iget_api_enabled);
       const mtnPinnedApi = order.network === 'MTN'
-        && (order.provider_name === 'iGet' || order.provider_name === 'Portal-02' || order.provider_name === 'POWER GH TOP' || order.provider_name === 'PowerConnect')
-        && !!order.provider_routing_version;
+        && (
+          ((order.provider_name === 'iGet' || isPowerGhProvider(order.provider_name)) && !!order.provider_routing_version)
+          || mtnUnassignedApiEnabled
+        );
       const mtnPinnedManual = order.network === 'MTN' && order.provider_name === 'Manual';
       const apiDisabled = !config || mtnPinnedManual || (!mtnPinnedApi && !config.enabled);
       const networkUnavailable = !!config && config.available_for_purchase === false;
@@ -207,11 +229,33 @@ serve(async (req) => {
     }
 
     const extraParams = typeof config?.extra_params === "object" ? config.extra_params : {};
+    let pinnedMtnProvider: string | null = null;
+    if (order.network === 'MTN' && (order.provider_routing_version || order.provider_name)) {
+      try {
+        pinnedMtnProvider = resolveMtnProvider(order);
+      } catch {
+        await supabase.from('orders').update({
+          status: 'pending',
+          delivery_mode: 'manual',
+          provider_response: { error: 'unsupported_mtn_provider_pin' },
+        }).eq('id', order_id);
+        return new Response(JSON.stringify({
+          success: true,
+          mode: 'manual',
+          message: 'MTN order has an unsupported provider pin and was held for manual review',
+        }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+    }
+    const activeMtnProvider = mtnSettings?.powertop_api_enabled
+      ? 'PowerTop'
+      : mtnSettings?.iget_api_enabled
+        ? 'iGet'
+        : null;
     let providerName = provider_override || (order.network === 'MTN'
-      ? resolveMtnProvider(order)
-      : (extraParams as Record<string, string>).provider || "Portal-02");
+      ? pinnedMtnProvider || activeMtnProvider || 'Manual'
+      : (extraParams as Record<string, string>).provider || 'iGet');
 
-    // If order was pinned manual and no override given, fallback to active provider or hold
+    // Pinned manual orders stay manual; only unassigned legacy orders use the active setting.
     if (providerName === 'Manual' && !isAdminSend) {
       await supabase.from('orders').update({ status: 'pending', delivery_mode: 'manual' }).eq('id', order_id);
       return new Response(JSON.stringify({ success: true, mode: 'manual', message: 'Order held for manual processing' }), {
@@ -226,40 +270,18 @@ serve(async (req) => {
     const normalizedPhone = normalizeGhanaPhone(order.recipient_phone);
 
     // ================= DISPATCH TO CHOSEN PROVIDER =================
-    if (providerName === "PowerConnect") {
-      const apiKey = Deno.env.get("POWERCONNECT_API_KEY");
+    if (isPowerGhProvider(providerName)) {
+      const apiKey = Deno.env.get("POWERGH_API_KEY") || Deno.env.get("POWERTOP_API_KEY") || config?.api_key;
       if (!apiKey) {
-        await supabase.from("orders").update({ status: "failed", provider_response: { error: "POWERCONNECT_API_KEY not configured" } }).eq("id", order_id);
-        return new Response(JSON.stringify({ success: false, error: "POWERCONNECT_API_KEY not configured" }), {
+        await supabase.from("orders").update({ status: "failed", provider_response: { error: "PowerTop API key is not configured" } }).eq("id", order_id);
+        return new Response(JSON.stringify({ success: false, error: "PowerTop API key is not configured" }), {
           status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
 
-      providerUrl = "https://powerconnectgh.com/api/v1/purchase";
-      providerHeaders = {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-      };
-      const product = order.provider_bundle_type || "mtn2";
-      providerBody = {
-        network: "MTN",
-        product: product,
-        phoneNumber: normalizedPhone,
-        capacity: `${volume}GB`,
-        reference: order.short_id,
-      };
-
-    } else if (isPowerGhProvider(providerName)) {
-      const apiKey = Deno.env.get("POWERGH_API_KEY") || config?.api_key;
-      if (!apiKey) {
-        await supabase.from("orders").update({ status: "failed", provider_response: { error: "POWERGH_API_KEY not configured" } }).eq("id", order_id);
-        return new Response(JSON.stringify({ success: false, error: "POWERGH_API_KEY not configured" }), {
-          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-
+      const powerTopBaseUrl = (config?.api_base_url || "https://powergh.top").replace(/\/+$/, "");
       const service = order.provider_bundle_type || "mtn1";
-      const pkgRes = await fetch(`https://www.powergh.top/api/v1/packages?service=${service}`, {
+      const pkgRes = await fetch(`${powerTopBaseUrl}/api/v1/packages?service=${encodeURIComponent(service)}`, {
         headers: { Authorization: `Bearer ${apiKey}` },
       });
       const pkgData = await pkgRes.json();
@@ -269,13 +291,13 @@ serve(async (req) => {
       const matchedPkg = packages.find((p) => p.data_mb === targetMb1000 || p.data_mb === targetMb1024 || String(p.name).toLowerCase().includes(`${volume}gb`));
 
       if (!matchedPkg) {
-        await supabase.from("orders").update({ status: "failed", provider_response: { error: `No package found on POWER GH TOP for ${volume}GB` } }).eq("id", order_id);
-        return new Response(JSON.stringify({ success: false, error: `No matching package found for ${volume}GB on POWER GH TOP` }), {
+        await supabase.from("orders").update({ status: "failed", provider_response: { error: `No PowerTop package found for ${volume}GB` } }).eq("id", order_id);
+        return new Response(JSON.stringify({ success: false, error: `No matching PowerTop package found for ${volume}GB` }), {
           status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
 
-      providerUrl = "https://www.powergh.top/api/v1/orders";
+      providerUrl = `${powerTopBaseUrl}/api/v1/orders`;
       providerHeaders = {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
@@ -325,21 +347,16 @@ serve(async (req) => {
         webhookUrl: igetWebhookUrl,
       };
 
-    } else {
-      // Portal-02
-      const webhookUrl = `${supabaseUrl}/functions/v1/order-webhook`;
-      providerUrl = `${config?.api_base_url || 'https://portal02.com'}/order/${order.network.toLowerCase()}`;
-      providerHeaders = {
-        "Content-Type": "application/json",
-        "x-api-key": config?.api_key || "",
-      };
-      providerBody = {
-        type: "single",
-        volume,
-        phone: normalizedPhone,
-        offerSlug: "master_beneficiary_data_bundle",
-        webhookUrl,
-      };
+    }
+
+    if (!providerUrl) {
+      await supabase.from("orders").update({
+        status: "failed",
+        provider_response: { error: `Unsupported delivery provider: ${providerName || "not configured"}` },
+      }).eq("id", order_id);
+      return new Response(JSON.stringify({ success: false, error: "Unsupported delivery provider" }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     // Set submission started
@@ -379,13 +396,9 @@ serve(async (req) => {
       let initialStatus = 'processing';
       if (isPowerGhProvider(providerName)) {
         initialStatus = mapPowerGhStatus(providerData.data?.status || providerData.status);
-      } else if (providerName === 'PowerConnect') {
-        initialStatus = mapPowerConnectStatus(providerData.status);
       } else if (providerName === 'iGet') {
         const rawStatus = providerData.data?.order?.status || providerData.status;
         initialStatus = (rawStatus || '').toLowerCase() === 'completed' ? 'delivered' : 'processing';
-      } else {
-        initialStatus = (providerData.status || '').toLowerCase() === 'completed' ? 'delivered' : 'processing';
       }
 
       const orderRef = providerData.reference || providerData.data?.order?.orderReference || providerData.data?.order_id || providerData.orderId || '';

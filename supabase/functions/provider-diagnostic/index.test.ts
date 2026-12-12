@@ -64,7 +64,7 @@ Deno.test("provider-diagnostic refuses unauthenticated callers", async () => {
   const res = await fetch(FN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", "apikey": ANON_KEY },
-    body: JSON.stringify({ action: "balance", provider: "Portal-02", confirmation_token: "x" }),
+    body: JSON.stringify({ action: "balance", provider: "PowerTop", confirmation_token: "x" }),
   });
   await res.text();
   assert(res.status === 401 || res.status === 403);
@@ -74,7 +74,7 @@ Deno.test("provider-diagnostic blocks anon user at the gate (non super admin)", 
   // Anon API key is not a Super Admin — the RPC must refuse.
   const r = await callFn({
     action: "balance",
-    provider: "Portal-02",
+    provider: "PowerTop",
     confirmation_token: "deadbeef",
   });
   // Either auth fails (401) or RPC denies for not_super_admin (403).
@@ -100,7 +100,7 @@ Deno.test({
     });
     // Ensure window is closed first
     await admin.rpc("set_diagnostics_window", { _enabled: false, _duration_minutes: 1, _note: "test_close" });
-    const r = await callFn({ action: "balance", provider: "Portal-02", confirmation_token: "any" }, SUPER_ADMIN_JWT);
+    const r = await callFn({ action: "balance", provider: "PowerTop", confirmation_token: "any" }, SUPER_ADMIN_JWT);
     assertEquals(r.status, 403);
   },
 });
@@ -113,7 +113,7 @@ Deno.test({
       global: { headers: { Authorization: `Bearer ${SUPER_ADMIN_JWT}` } },
     });
     await admin.rpc("set_diagnostics_window", { _enabled: true, _duration_minutes: 5, _note: "test invalid token" });
-    const r = await callFn({ action: "balance", provider: "Portal-02", confirmation_token: "not-real" }, SUPER_ADMIN_JWT);
+    const r = await callFn({ action: "balance", provider: "PowerTop", confirmation_token: "not-real" }, SUPER_ADMIN_JWT);
     assertEquals(r.status, 403);
     await admin.rpc("set_diagnostics_window", { _enabled: false, _duration_minutes: 1, _note: "cleanup" });
   },
@@ -133,10 +133,10 @@ Deno.test({
     assert(token.length > 0, "expected a token");
 
     // 1st use: may succeed or 502 (network); either way the token is consumed.
-    await callFn({ action: "balance", provider: "Portal-02", confirmation_token: token }, SUPER_ADMIN_JWT);
+    await callFn({ action: "balance", provider: "PowerTop", confirmation_token: token }, SUPER_ADMIN_JWT);
 
     // 2nd use: replay — must be rejected.
-    const replay = await callFn({ action: "balance", provider: "Portal-02", confirmation_token: token }, SUPER_ADMIN_JWT);
+    const replay = await callFn({ action: "balance", provider: "PowerTop", confirmation_token: token }, SUPER_ADMIN_JWT);
     assertEquals(replay.status, 403);
     await admin.rpc("set_diagnostics_window", { _enabled: false, _duration_minutes: 1, _note: "cleanup" });
   },
@@ -181,7 +181,7 @@ Deno.test({
     });
     const token = (data as { confirmation_token?: string } | null)?.confirmation_token || "";
     await admin.rpc("set_disable_provider_diagnostics", { _disabled: true });
-    const r = await callFn({ action: "balance", provider: "Portal-02", confirmation_token: token }, SUPER_ADMIN_JWT);
+    const r = await callFn({ action: "balance", provider: "PowerTop", confirmation_token: token }, SUPER_ADMIN_JWT);
     assertEquals(r.status, 403);
     // cleanup
     await admin.rpc("set_disable_provider_diagnostics", { _disabled: false });
@@ -254,7 +254,7 @@ Deno.test({
 
     // Probe attempt must be blocked.
     const probe = await callFn(
-      { action: "balance", provider: "Portal-02", confirmation_token: "anything" },
+      { action: "balance", provider: "PowerTop", confirmation_token: "anything" },
       SUPER_ADMIN_JWT,
     );
     assertEquals(probe.status, 403);

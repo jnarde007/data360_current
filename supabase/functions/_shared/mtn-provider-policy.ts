@@ -16,7 +16,7 @@ export function capacitiesFromCatalog(items: { product?: string | null; size?: s
   return [...set].sort((a, b) => a - b);
 }
 
-export const MTN_PROVIDERS = ['iGet', 'POWER GH TOP', 'PowerConnect', 'Portal-02', 'Manual'] as const;
+export const MTN_PROVIDERS = ['iGet', 'PowerTop', 'POWER GH TOP', 'powergh.top', 'Manual'] as const;
 export type MtnProviderName = typeof MTN_PROVIDERS[number];
 
 export const MTN_IGET_BUNDLE_TYPES = ['mtnup2u', 'mtn-justforu', 'mtn-fibre'] as const;
@@ -55,14 +55,6 @@ export function mapPowerGhStatus(rawStatus?: string | null): 'pending' | 'proces
   return 'pending'; // PAID, PENDING, QUEUED
 }
 
-export function mapPowerConnectStatus(rawStatus?: string | null): 'pending' | 'processing' | 'delivered' | 'failed' {
-  const s = String(rawStatus ?? '').trim().toLowerCase();
-  if (s === 'completed' || s === 'delivered' || s === 'success') return 'delivered';
-  if (s === 'processing' || s === 'in_progress') return 'processing';
-  if (s === 'failed' || s === 'refunded' || s === 'cancelled') return 'failed';
-  return 'pending'; // pending, queued - NEVER map pending to processing!
-}
-
 export function mapIgetStatus(rawStatus?: string | null): 'pending' | 'processing' | 'delivered' | 'failed' {
   const s = String(rawStatus ?? '').trim().toLowerCase();
   if (s === 'completed' || s === 'delivered' || s === 'success') return 'delivered';
@@ -71,21 +63,12 @@ export function mapIgetStatus(rawStatus?: string | null): 'pending' | 'processin
   return 'pending';
 }
 
-export function mapPortal02Status(rawStatus?: string | null): 'pending' | 'processing' | 'delivered' | 'failed' | 'refunded' {
-  const s = String(rawStatus ?? '').trim().toLowerCase();
-  if (s === 'completed' || s === 'delivered' || s === 'success') return 'delivered';
-  if (s === 'processing') return 'processing';
-  if (s === 'refunded' || s === 'refund' || s === 'reversed') return 'refunded';
-  if (s === 'failed' || s === 'cancelled') return 'failed';
-  return 'pending';
-}
-
 export function resolveMtnProvider(order: { provider_name?: string | null; provider_routing_version?: number | null }): MtnProviderName {
-  if (order.provider_name === 'Portal-02' || order.provider_name === 'iGet' || order.provider_name === 'POWER GH TOP' || order.provider_name === 'PowerConnect' || order.provider_name === 'Manual') {
+  if (order.provider_name === 'iGet' || order.provider_name === 'PowerTop' || order.provider_name === 'POWER GH TOP' || order.provider_name === 'powergh.top' || order.provider_name === 'Manual') {
     return order.provider_name as MtnProviderName;
   }
-  if (!order.provider_routing_version) return 'Portal-02';
-  return 'Manual';
+  if (!order.provider_routing_version) return 'Manual';
+  throw new Error('Missing MTN provider for routed order');
 }
 
 export function validateMtnIgetPurchase(phone: string, capacity: number, bundleType: string, allowedCapacities: number[]) {

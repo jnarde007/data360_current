@@ -1,7 +1,7 @@
 # Provider API call paths — security audit
 
 Date: 2026-06-24
-Scope: every code path that can issue an outbound HTTP request to a provider API (iGet, Portal-02 for MTN, Paystack provider endpoints).
+Scope: every code path that can issue an outbound HTTP request to a provider API (iGet, PowerTop for MTN, Paystack provider endpoints).
 
 ## Hard rules (enforced)
 
@@ -16,20 +16,20 @@ Scope: every code path that can issue an outbound HTTP request to a provider API
 
 | # | File | Outbound endpoint | Trigger | Guarded by | Status |
 |---|------|-------------------|---------|------------|--------|
-| 1 | `supabase/functions/deliver-order/index.ts` | iGet `/api/developer/orders/place`, Portal-02 `/order/{network}` | Server cron / paystack webhook / wallet checkout. Always driven by a row in `public.orders`. | Re-checks the order row, requires `payment_verified_at` (Paystack) **or** a matching `wallet_transactions` debit row (wallet), rejects `diagnostic = true`. Audited. | **Protected** |
-| 2 | `supabase/functions/provider-diagnostic/index.ts` | iGet `/api/developer/orders/reference/{ref}`, Portal-02 `/balance`, Portal-02 `/order/reference/{ref}` | Admin UI only (`verify_jwt = true`). | Super Admin JWT + open diagnostics window + valid one-time token + kill switch + per-admin rate limit. Audited. No `place` endpoint exposed. | **Protected** |
+| 1 | `supabase/functions/deliver-order/index.ts` | iGet `/api/developer/orders/place`, PowerTop `/api/v1/orders` | Server cron / paystack webhook / wallet checkout. Always driven by a row in `public.orders`. | Re-checks the order row, requires `payment_verified_at` (Paystack) **or** a matching `wallet_transactions` debit row (wallet), rejects `diagnostic = true`. Audited. | **Protected** |
+| 2 | `supabase/functions/provider-diagnostic/index.ts` | iGet `/api/developer/orders/reference/{ref}`, PowerTop `/api/v1/balance`, PowerTop `/api/v1/orders/{ref}` | Admin UI only (`verify_jwt = true`). | Super Admin JWT + open diagnostics window + valid one-time token + kill switch + per-admin rate limit. Audited. No `place` endpoint exposed. | **Protected** |
 | 3 | `supabase/functions/poll-iget-orders/index.ts` | iGet `/api/developer/orders/reference/{ref}` (read-only status) | `pg_cron` every 30s. Iterates only orders already submitted by `deliver-order`. | Read-only status fetch. Cannot create or charge anything. | **Read-only, safe** |
-| 4 | `supabase/functions/poll-mtn-orders/index.ts` | Portal-02 `/order/status/{ref}` (read-only status) | `pg_cron` every 30s, orders already submitted. | Read-only status fetch. | **Read-only, safe** |
-| 5 | `supabase/functions/fetch-provider-balances/index.ts` | Portal-02 `/balance` | `pg_cron` (every few minutes), admin UI button. | Read-only balance fetch. No order side effects. | **Read-only, safe** |
+| 4 | `supabase/functions/poll-mtn-orders/index.ts` | PowerTop `/api/v1/orders?limit=100`, `/api/v1/orders/{ref}` (read-only status) | `pg_cron` every 30s, orders already submitted. | Read-only status fetch. | **Read-only, safe** |
+| 5 | `supabase/functions/fetch-provider-balances/index.ts` | PowerTop `/api/v1/balance` | `pg_cron` (every few minutes), admin UI button. | Read-only balance fetch. No order side effects. | **Read-only, safe** |
 
 ### Other things that look provider-ish but are not
 
-- `paystack-*` functions (`paystack-webhook`, `verify-paystack`, `finalize-payment`, `paystack-direct-*`, `payout-initiate`, `payout-retry`, `reconcile-payouts`, `paystack-blind-sweep`) hit the **Paystack** API for charges / refunds / transfers. They are explicitly NOT in scope for "provider order placement" — they don't talk to iGet/Portal-02. Each one is gated as documented in its own module. Provider diagnostics cannot reach Paystack either: `provider-diagnostic` only accepts provider `iGet` or `Portal-02`.
+- `paystack-*` functions (`paystack-webhook`, `verify-paystack`, `finalize-payment`, `paystack-direct-*`, `payout-initiate`, `payout-retry`, `reconcile-payouts`, `paystack-blind-sweep`) hit the **Paystack** API for charges / refunds / transfers. They are explicitly NOT in scope for "provider order placement" — they don't talk to iGet or PowerTop. Each one is gated as documented in its own module. Provider diagnostics cannot reach Paystack either: `provider-diagnostic` only accepts provider `iGet` or `PowerTop`.
 - `process-pending-orders` does not call providers itself; it only orchestrates by invoking `deliver-order` for eligible order rows.
 
 ## Result
 
-Every path that could ever reach an iGet / Portal-02 `/orders/place` endpoint is now mediated by either:
+Every path that could ever reach an iGet or PowerTop order endpoint is now mediated by either:
 - a verified customer order in `deliver-order` (the only one), or
 - the explicitly sanctioned `provider-diagnostic` channel, which does not expose order placement at all.
 

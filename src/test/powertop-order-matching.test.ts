@@ -10,8 +10,8 @@ describe('Power GH order matching', () => {
     expect(isPowerGhProvider(providerName)).toBe(true);
   });
 
-  it('does not classify Portal-02 as Power GH', () => {
-    expect(isPowerGhProvider('Portal-02')).toBe(false);
+  it('does not classify an unrelated provider as PowerTop', () => {
+    expect(isPowerGhProvider('unknown-provider')).toBe(false);
   });
 
   it('matches on the exact provider order ID or reference', () => {

@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
 
     const config = configRes.data;
     const powerGhApiKey = Deno.env.get("POWERGH_API_KEY") || config?.api_key || Deno.env.get("POWERTOP_API_KEY") || "";
-    const baseUrl = (config?.api_base_url || "https://www.powergh.top").replace(/\/+$/, "");
+    const baseUrl = (config?.api_base_url || "https://powergh.top").replace(/\/+$/, "");
     const orders: InFlightMtnOrder[] = [];
     const pageSize = 100;
     for (let from = 0; ; from += pageSize) {
@@ -76,7 +76,7 @@ Deno.serve(async (req) => {
         .from("orders")
         .select("id, short_id, network, status, provider_name, provider_reference, provider_order_id, customer_id, bundle_size, total_amount, recipient_phone")
         .eq("network", "MTN")
-        .in("provider_name", [...POWER_GH_PROVIDER_NAMES, "Portal-02"])
+        .in("provider_name", [...POWER_GH_PROVIDER_NAMES])
         .in("status", ["pending", "processing"])
         .order("created_at", { ascending: true })
         .range(from, from + pageSize - 1);
@@ -95,12 +95,8 @@ Deno.serve(async (req) => {
     }
 
     const powerGhOrders = orders.filter(order => isPowerGhProvider(order.provider_name));
-    const portalOrders = orders.filter(order => order.provider_name === "Portal-02");
     if (powerGhOrders.length && !powerGhApiKey) {
       throw new Error("Power Top API key is not configured");
-    }
-    if (portalOrders.length && !config?.api_key) {
-      throw new Error("MTN Portal-02 API key is not configured");
     }
 
     let providerOrders: PowerGhOrder[] = [];
@@ -124,40 +120,25 @@ Deno.serve(async (req) => {
         let rawStatus: string;
         let providerOrderId = order.provider_order_id;
 
-        if (order.provider_name === "Portal-02") {
+        const matched = matchPowerGhOrder(order, providerOrders);
+        providerResponse = matched;
+        rawStatus = extractProviderStatus(matched);
+        providerOrderId = matched?.order_id || providerOrderId;
+
+        if (!rawStatus) {
           const orderReference = order.provider_order_id || order.provider_reference;
           if (!orderReference) {
             results.push({ short_id: order.short_id, changed: false, reason: "missing_provider_reference" });
             continue;
           }
 
-          const response = await fetch(`${baseUrl}/order/status/${encodeURIComponent(orderReference)}`, {
-            headers: { "Content-Type": "application/json", "x-api-key": config?.api_key || "" },
+          const response = await fetch(`${baseUrl}/api/v1/orders/${encodeURIComponent(orderReference)}`, {
+            headers: { Authorization: `Bearer ${powerGhApiKey}` },
           });
-          if (!response.ok) throw new Error(`Portal-02 status check failed with HTTP ${response.status}`);
+          if (!response.ok) throw new Error(`PowerTop status check failed with HTTP ${response.status}`);
           providerResponse = await response.json();
           rawStatus = extractProviderStatus(providerResponse);
-        } else {
-          const matched = matchPowerGhOrder(order, providerOrders);
-          providerResponse = matched;
-          rawStatus = extractProviderStatus(matched);
-          providerOrderId = matched?.order_id || providerOrderId;
-
-          if (!rawStatus) {
-            const orderReference = order.provider_order_id || order.provider_reference;
-            if (!orderReference) {
-              results.push({ short_id: order.short_id, changed: false, reason: "missing_provider_reference" });
-              continue;
-            }
-
-            const response = await fetch(`${baseUrl}/api/v1/orders/${encodeURIComponent(orderReference)}`, {
-              headers: { Authorization: `Bearer ${powerGhApiKey}` },
-            });
-            if (!response.ok) throw new Error(`Power GH status check failed with HTTP ${response.status}`);
-            providerResponse = await response.json();
-            rawStatus = extractProviderStatus(providerResponse);
-            providerOrderId = providerResponse?.order_id || providerResponse?.data?.order_id || providerOrderId;
-          }
+          providerOrderId = providerResponse?.order_id || providerResponse?.data?.order_id || providerOrderId;
         }
 
         const newStatus = mapProviderStatus(rawStatus);

@@ -134,7 +134,7 @@ Deno.serve(async (req) => {
           body: {
             order_id: order.id,
             provider_reference: reference || order.provider_reference || "",
-            provider_name: order.provider_name || "Portal-02",
+            provider_name: order.provider_name || "PowerTop",
             reason: providerRefunded
               ? "Provider confirmed refund"
               : `Provider marked order ${rawStatus || "rejected"}`,

@@ -26,17 +26,13 @@ interface NetworkApiConfig {
 }
 
 interface MtnManagement {
-  portal02_api_enabled: boolean;
+  powertop_api_enabled: boolean;
   iget_api_enabled: boolean;
   delivery_mode: string;
   iget_bundle_type: string;
 }
 
 type PendingMtnChange = { provider: 'PowerTop' | 'iGet' | 'Manual'; label: string } | null;
-
-function toMtnRpcProvider(provider: 'PowerTop' | 'iGet' | 'Manual'): 'Portal-02' | 'iGet' | 'Manual' {
-  return provider === 'PowerTop' ? 'Portal-02' : provider;
-}
 
 export default function AdminApiPage() {
   const { user: authUser } = useAuth();
@@ -165,7 +161,7 @@ export default function AdminApiPage() {
 
   // --- MTN Provider Switching ---
   const currentMtnProvider: 'PowerTop' | 'iGet' | 'Manual' = mtnMgmt
-    ? mtnMgmt.portal02_api_enabled ? 'PowerTop'
+    ? mtnMgmt.powertop_api_enabled ? 'PowerTop'
       : mtnMgmt.iget_api_enabled ? 'iGet'
       : 'Manual'
     : 'Manual';
@@ -175,7 +171,7 @@ export default function AdminApiPage() {
     if (target === 'Manual' || !turnOn) {
       setPendingMtnChange({ provider: 'Manual', label: 'Manual processing (all APIs OFF)' });
     } else {
-      setPendingMtnChange({ provider: target, label: target === 'PowerTop' ? 'POWER GH TOP' : 'iGet (UP2U)' });
+      setPendingMtnChange({ provider: target, label: target === 'PowerTop' ? 'PowerTop' : 'iGet (UP2U)' });
     }
   };
 
@@ -184,9 +180,9 @@ export default function AdminApiPage() {
     setSavingMtn(true);
     try {
       const { data, error } = await supabase.rpc('admin_switch_mtn_provider', {
-        p_provider: toMtnRpcProvider(pendingMtnChange.provider),
+        p_provider: pendingMtnChange.provider,
         p_bundle_type: mtnBundleType,
-        p_expected_provider: toMtnRpcProvider(currentMtnProvider),
+        p_expected_provider: currentMtnProvider,
       });
       if (error) throw error;
       setMtnMgmt(data as unknown as MtnManagement);
@@ -211,9 +207,9 @@ export default function AdminApiPage() {
     setMtnBundleType(newType);
     try {
       const { data, error } = await supabase.rpc('admin_switch_mtn_provider', {
-        p_provider: toMtnRpcProvider(currentMtnProvider),
+        p_provider: currentMtnProvider,
         p_bundle_type: newType,
-        p_expected_provider: toMtnRpcProvider(currentMtnProvider),
+        p_expected_provider: currentMtnProvider,
       });
       if (error) throw error;
       setMtnMgmt(data as unknown as MtnManagement);
@@ -341,7 +337,7 @@ export default function AdminApiPage() {
                         MTN
                       </div>
                       <div>
-                        <h4 className="font-semibold text-foreground text-sm">MTN Ghana</h4>
+                        <h4 className="font-semibold text-foreground text-sm">MTN / Power Top</h4>
                         <p className="text-xs text-muted-foreground">
                           {mtnConfig.available_for_purchase ? 'Available in customer store' : 'Hidden from store & purchase'}
                         </p>
@@ -363,14 +359,14 @@ export default function AdminApiPage() {
                     <div className="flex items-center justify-between">
                       <Label className="text-xs font-medium text-foreground">Active Automatic Delivery Provider</Label>
                       <span className="text-[11px] font-mono text-primary font-semibold bg-primary/10 px-2.5 py-0.5 rounded-full">
-                        Active: {currentMtnProvider === 'PowerTop' ? 'POWER GH TOP' : currentMtnProvider}
+                        Active: {currentMtnProvider}
                       </span>
                     </div>
 
                     {/* 3-way Clean Provider Selector Pill Grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       {[
-                        { id: 'PowerTop', label: 'POWER GH TOP', sub: `Tier ${powerghTier} (powergh.top)` },
+                        { id: 'PowerTop', label: 'PowerTop', sub: `Tier ${powerghTier} (powergh.top)` },
                         { id: 'iGet', label: 'iGet', sub: `${mtnBundleType} (UP2U)` },
                         { id: 'Manual', label: 'Manual', sub: 'All APIs OFF' },
                       ].map(p => {
@@ -402,7 +398,7 @@ export default function AdminApiPage() {
                     {/* Sub-tier selector depending on active provider */}
                     {currentMtnProvider === 'PowerTop' && (
                       <div className="mt-2 p-3 rounded-xl bg-muted/40 border border-border/50 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs text-muted-foreground">POWER GH Service Tier:</span>
+                        <span className="text-xs text-muted-foreground">PowerTop Service Tier:</span>
                         <Select value={powerghTier} onValueChange={(val) => setPowerghTier(val)}>
                           <SelectTrigger className="w-[180px] h-8 text-xs font-mono"><SelectValue /></SelectTrigger>
                           <SelectContent>
@@ -499,25 +495,29 @@ export default function AdminApiPage() {
                       {mtnConfig && (
                         <div className="p-4 rounded-xl bg-background/50 border border-border/50 space-y-3">
                           <div className="flex items-center justify-between">
-                            <span className="font-semibold text-xs text-foreground">POWER GH TOP (MTN)</span>
+                            <span className="font-semibold text-xs text-foreground">PowerTop (MTN)</span>
                             <span className="text-[10px] bg-secondary px-2 py-0.5 rounded font-mono">MTN Dedicated</span>
                           </div>
                           <div>
                             <Label className="text-[11px]">Base URL</Label>
                             <Input
-                              value={mtnConfig.api_base_url || 'https://www.powergh.top'}
+                              value={mtnConfig.api_base_url || 'https://powergh.top'}
                               onChange={e => updateConfig(mtnConfig.id, 'api_base_url', e.target.value)}
                               className="mt-1 font-mono text-xs h-8"
                             />
                           </div>
                           <div>
-                            <Label className="text-[11px]">API Key (pc_live_...)</Label>
+                            <Label className="text-[11px]">Provider Name</Label>
+                            <Input value="PowerTop" readOnly className="mt-1 font-mono text-xs h-8" />
+                          </div>
+                          <div>
+                            <Label className="text-[11px]">API Key</Label>
                             <div className="relative mt-1">
                               <Input
                                 type={showKeys[mtnConfig.id] ? 'text' : 'password'}
                                 value={mtnConfig.api_key || ''}
                                 onChange={e => updateConfig(mtnConfig.id, 'api_key', e.target.value)}
-                                placeholder="Enter pc_live_... key"
+                                placeholder="Enter PowerTop API key"
                                 className="font-mono text-xs h-8 pr-8"
                               />
                               <button
@@ -536,7 +536,7 @@ export default function AdminApiPage() {
                             className="w-full h-8 text-xs gap-1.5"
                           >
                             {saving === mtnConfig.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                            Save Power Top Settings
+                            Save PowerTop Settings
                           </Button>
                         </div>
                       )}

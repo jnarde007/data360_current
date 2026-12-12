@@ -163,7 +163,7 @@ export function DiagnosticsApprovalCard() {
         <div className="flex-1">
           <h2 className="text-lg font-display font-semibold text-foreground">Provider Diagnostics Approval</h2>
           <p className="text-xs text-muted-foreground mt-1">
-            Live calls to provider APIs (iGet, Portal-02) from admin diagnostics are <strong>blocked by default</strong>.
+            Live calls to provider APIs (iGet, PowerTop) from admin diagnostics are <strong>blocked by default</strong>.
             Open a short, time-boxed window with a reason to enable read-only probes. <strong>Real order placement
             via diagnostics is permanently disabled</strong> and cannot be unlocked by this window.
           </p>
