@@ -101,6 +101,14 @@ export function isPowerGhProvider(providerName: string | null | undefined): bool
   return POWER_GH_PROVIDER_NAMES.some(name => name === providerName);
 }
 
+export function normalizePowerGhBaseUrl(baseUrl?: string | null): string {
+  const url = new URL(baseUrl?.trim() || 'https://www.powergh.top');
+  if (url.hostname.toLowerCase() === 'powergh.top') {
+    url.hostname = 'www.powergh.top';
+  }
+  return url.toString().replace(/\/+$/, '');
+}
+
 export interface PowerGhOrder {
   order_id?: string | null;
   reference?: string | null;

@@ -11,6 +11,7 @@ import {
   shouldHoldForManualDelivery,
   type PowerTopCatalogPackage,
   mapPowerGhStatus,
+  normalizePowerGhBaseUrl,
 } from "../_shared/mtn-provider-policy.ts";
 
 const corsHeaders = {
@@ -474,7 +475,7 @@ serve(async (req) => {
         return holdForManualReview("PowerTop API key is not configured");
       }
 
-      const powerTopBaseUrl = (config?.api_base_url || "https://powergh.top").replace(/\/+$/, "");
+      const powerTopBaseUrl = normalizePowerGhBaseUrl(config?.api_base_url);
       const requestedService = order.provider_bundle_type || mtnSettings?.powertop_service || "mtn1";
       if (!isPowerTopService(requestedService)) {
         await supabase.from("orders").update({

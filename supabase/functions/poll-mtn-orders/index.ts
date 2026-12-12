@@ -3,6 +3,7 @@ import {
   isPowerGhProvider,
   matchPowerGhOrder,
   POWER_GH_PROVIDER_NAMES,
+  normalizePowerGhBaseUrl,
   type PowerGhOrder,
 } from "../_shared/mtn-provider-policy.ts";
 
@@ -68,7 +69,7 @@ Deno.serve(async (req) => {
 
     const config = configRes.data;
     const powerGhApiKey = Deno.env.get("POWERGH_API_KEY") || Deno.env.get("POWERTOP_API_KEY") || config?.api_key || "";
-    const baseUrl = (config?.api_base_url || "https://powergh.top").replace(/\/+$/, "");
+    const baseUrl = normalizePowerGhBaseUrl(config?.api_base_url);
     const orders: InFlightMtnOrder[] = [];
     const pageSize = 100;
     for (let from = 0; ; from += pageSize) {

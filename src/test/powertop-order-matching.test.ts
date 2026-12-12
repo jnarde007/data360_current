@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { isPowerGhProvider, matchPowerGhOrder } from '../../supabase/functions/_shared/mtn-provider-policy';
+import {
+  isPowerGhProvider,
+  matchPowerGhOrder,
+  normalizePowerGhBaseUrl,
+} from '../../supabase/functions/_shared/mtn-provider-policy';
 
 describe('Power GH order matching', () => {
   const providerOrders = [
@@ -25,5 +29,14 @@ describe('Power GH order matching', () => {
       provider_reference: 'different-ref',
       short_id: 'different-short-id',
     }, providerOrders)).toBeNull();
+  });
+
+  it('uses the canonical PowerTop host to avoid auth-stripping redirects', () => {
+    expect(normalizePowerGhBaseUrl('https://powergh.top/')).toBe('https://www.powergh.top');
+    expect(normalizePowerGhBaseUrl()).toBe('https://www.powergh.top');
+  });
+
+  it('preserves custom PowerTop API hosts and configured paths', () => {
+    expect(normalizePowerGhBaseUrl('https://api.powergh.top/v1/')).toBe('https://api.powergh.top/v1');
   });
 });

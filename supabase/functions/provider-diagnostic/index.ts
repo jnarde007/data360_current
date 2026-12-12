@@ -17,6 +17,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.98.0";
 import { sendSuperAdminAlert } from "../_shared/super-admin-alert.ts";
+import { normalizePowerGhBaseUrl } from "../_shared/mtn-provider-policy.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -83,7 +84,7 @@ Deno.serve(async (req) => {
         ? c.network === "MTN"
         : (c.extra_params?.provider || "").toLowerCase() === body.provider.toLowerCase()
   );
-  const powerTopBaseUrl = (providerConfig?.api_base_url || "https://powergh.top").replace(/\/+$/, "");
+  const powerTopBaseUrl = normalizePowerGhBaseUrl(providerConfig?.api_base_url);
 
   let endpoint = "";
   if (body.action === "balance") {

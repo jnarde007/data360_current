@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.98.0";
 import { sendSuperAdminAlert } from "../_shared/super-admin-alert.ts";
+import { normalizePowerGhBaseUrl } from "../_shared/mtn-provider-policy.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -104,7 +105,7 @@ Deno.serve(async (req) => {
 
     const results: ProbeResult[] = [];
     const apiKey = Deno.env.get("POWERGH_API_KEY") || Deno.env.get("POWERTOP_API_KEY") || mtnConfig?.api_key || "";
-    const baseUrl = (mtnConfig?.api_base_url || "https://powergh.top").replace(/\/+$/, "");
+    const baseUrl = normalizePowerGhBaseUrl(mtnConfig?.api_base_url);
     results.push(await probePowerTop(baseUrl, apiKey));
     results.push(probeIget());
 

@@ -405,7 +405,7 @@ export default function AdminApiPage() {
                     {/* 3-way Clean Provider Selector Pill Grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       {[
-                        { id: 'PowerTop', label: 'PowerTop', sub: `Service ${powertopService} (powergh.top)` },
+                        { id: 'PowerTop', label: 'PowerTop', sub: `Service ${powertopService} (www.powergh.top)` },
                         { id: 'iGet', label: 'iGet', sub: `${mtnBundleType} (UP2U)` },
                         { id: 'Manual', label: 'Manual', sub: 'All APIs OFF' },
                       ].map(p => {
@@ -555,7 +555,7 @@ export default function AdminApiPage() {
                           <div>
                             <Label className="text-[11px]">Base URL</Label>
                             <Input
-                              value={mtnConfig.api_base_url || 'https://powergh.top'}
+                              value={mtnConfig.api_base_url || 'https://www.powergh.top'}
                               onChange={e => updateConfig(mtnConfig.id, 'api_base_url', e.target.value)}
                               className="mt-1 font-mono text-xs h-8"
                             />
