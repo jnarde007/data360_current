@@ -212,8 +212,13 @@
     box-shadow: 12px 0 36px -28px hsl(var(--primary) / 0.35);
   }
   .premium-topbar {
-    background: linear-gradient(90deg, hsl(var(--card) / 0.88), hsl(var(--card-tint-primary) / 0.78), hsl(var(--card) / 0.88));
-    backdrop-filter: blur(18px);
+    background: hsl(var(--card));
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    -webkit-transform: translateZ(0);
+    transform: translateZ(0);
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
   }
   .premium-page-content {
     position: relative;
