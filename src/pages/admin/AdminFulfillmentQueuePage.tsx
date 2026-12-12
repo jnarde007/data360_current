@@ -1,4 +1,4 @@
-ï»¿import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AdminLayout } from '@/components/AdminLayout';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -121,7 +121,7 @@ const AgeBadge = ({ createdAt }: { createdAt: string }) => {
         </Badge>
       </TooltipTrigger>
       <TooltipContent className="text-xs">
-        {config.label} â€” created {new Date(createdAt).toLocaleString()}
+        {config.label} — created {new Date(createdAt).toLocaleString()}
       </TooltipContent>
     </Tooltip>
   );
@@ -137,7 +137,7 @@ const CopyablePhone = ({ phone }: { phone: string }) => {
       setTimeout(() => setCopied(false), 1500);
     } catch {}
   };
-  if (!phone) return <span className="text-muted-foreground text-xs">â€”</span>;
+  if (!phone) return <span className="text-muted-foreground text-xs">—</span>;
   return (
     <button onClick={handleCopy} className="inline-flex items-center gap-1 font-mono text-xs text-foreground hover:text-primary transition-colors group cursor-pointer">
       {phone}
@@ -248,7 +248,7 @@ export default function AdminFulfillmentQueuePage() {
 
   const executeSend = async (id: string, targetProvider?: string) => {
     const order = orders.find(o => o.id === id);
-    toast({ title: 'Sending to APIâ€¦', description: `Submitting ${order?.short_id || 'order'} to ${targetProvider || 'provider'}` });
+    toast({ title: 'Sending to API…', description: `Submitting ${order?.short_id || 'order'} to ${targetProvider || 'provider'}` });
     try {
       if (order && order.status !== 'pending' && order.status !== 'pending_confirmation') {
         await supabase.from('orders').update({ status: 'pending' }).eq('id', id);
@@ -298,7 +298,7 @@ export default function AdminFulfillmentQueuePage() {
     const ids = Array.from(selected);
     if (ids.length === 0) return;
     setBulkRunning(true);
-    toast({ title: `Sending ${ids.length} order${ids.length > 1 ? 's' : ''} to APIâ€¦`, description: 'Submitting in parallel' });
+    toast({ title: `Sending ${ids.length} order${ids.length > 1 ? 's' : ''} to API…`, description: 'Submitting in parallel' });
     let ok = 0, manual = 0, failed = 0;
     // Concurrency cap to avoid hammering provider
     const CONCURRENCY = 4;
@@ -311,7 +311,7 @@ export default function AdminFulfillmentQueuePage() {
           if (order && order.status !== 'pending' && order.status !== 'pending_confirmation') {
             await supabase.from('orders').update({ status: 'pending' }).eq('id', id);
           }
-          const { data, error } = await supabase.functions.invoke('deliver-order', { body: { order_id: id, admin_send: true } });
+          const { data, error } = await supabase.functions.invoke('deliver-order', { body: { order_id: id, admin_send: true, ...(order?.network === 'MTN' ? { provider_override: 'PowerTop', bundle_type: 'mtn1' } : {}) } });
           if (error || data?.error) { failed++; continue; }
           if (data?.mode === 'manual') manual++;
           else if (data?.success === false) failed++;
@@ -325,7 +325,7 @@ export default function AdminFulfillmentQueuePage() {
     loadOrders();
     toast({
       title: 'Bulk send complete',
-      description: `Sent: ${ok} Â· API disabled: ${manual} Â· Failed: ${failed}`,
+      description: `Sent: ${ok} · API disabled: ${manual} · Failed: ${failed}`,
       variant: failed > 0 ? 'destructive' : 'success',
     });
   };
@@ -477,7 +477,7 @@ export default function AdminFulfillmentQueuePage() {
                 setSendingChoice(false);
               }}
             >
-              {sendingChoice ? 'Submittingâ€¦' : `Send to ${chosenProvider}`}
+              {sendingChoice ? 'Submitting…' : `Send to ${chosenProvider}`}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -492,7 +492,7 @@ export default function AdminFulfillmentQueuePage() {
       <div className="space-y-5 sm:space-y-8">
         <motion.div initial="hidden" animate="visible" variants={fadeUp} transition={{ duration: 0.4 }}>
           <h1 className="text-xl sm:text-2xl lg:text-3xl font-display font-bold text-foreground tracking-tight">Fulfillment Queue</h1>
-          <p className="text-sm text-muted-foreground mt-1">Orders needing action â€” sorted oldest first</p>
+          <p className="text-sm text-muted-foreground mt-1">Orders needing action — sorted oldest first</p>
         </motion.div>
 
         {/* Summary pills */}
@@ -580,17 +580,17 @@ export default function AdminFulfillmentQueuePage() {
 
           {isMobile ? (
             <div className="space-y-2">
-              {paginated.length === 0 && <p className="text-center text-muted-foreground py-8">Queue is empty ðŸŽ‰</p>}
+              {paginated.length === 0 && <p className="text-center text-muted-foreground py-8">Queue is empty ??</p>}
               {paginated.map(o => (
                 <MobileCard
                   key={o.id}
                   fields={[
                     { label: 'Order', value: <button onClick={() => setInspectOrderId(o.id)} className="font-mono text-xs text-primary hover:underline">{o.short_id}</button> },
-                    { label: 'Placed', value: <span className="text-xs text-muted-foreground">{new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} Â· {new Date(o.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span> },
+                    { label: 'Placed', value: <span className="text-xs text-muted-foreground">{new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} · {new Date(o.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span> },
                     { label: 'Age', value: <AgeBadge createdAt={o.created_at} /> },
                     { label: 'Buyer', value: <BuyerTypeBadge buyerType={o.buyer_type} affiliateCode={o.affiliate_code} /> },
                     { label: 'Recipient', value: <CopyablePhone phone={o.recipient_phone} /> },
-                    { label: 'Bundle', value: `${o.network} Â· ${o.bundle_size}` },
+                    { label: 'Bundle', value: `${o.network} · ${o.bundle_size}` },
                     { label: 'Amount', value: <span className="font-semibold">{formatGHS(o.total_amount)}</span> },
                     { label: 'Status', value: <StatusBadge status={o.status} /> },
                     { label: 'Mode', value: o.status === 'pending_confirmation' ? (
@@ -677,7 +677,7 @@ export default function AdminFulfillmentQueuePage() {
                             </div>
                           </td>
                           <td className="p-3"><CopyablePhone phone={o.recipient_phone} /></td>
-                          <td className="p-3 text-foreground whitespace-nowrap">{o.network} Â· {o.bundle_size}</td>
+                          <td className="p-3 text-foreground whitespace-nowrap">{o.network} · {o.bundle_size}</td>
                           <td className="p-3 font-semibold text-foreground whitespace-nowrap">{formatGHS(o.total_amount)}</td>
                           <td className="p-3 text-xs text-muted-foreground capitalize">{o.payment_method}</td>
                           <td className="p-3">
@@ -707,7 +707,7 @@ export default function AdminFulfillmentQueuePage() {
               {filtered.length === 0 && (
                 <div className="text-center py-12">
                   <CheckCircle className="w-8 h-8 text-success mx-auto mb-2" />
-                  <p className="text-muted-foreground">Queue is empty â€” all caught up!</p>
+                  <p className="text-muted-foreground">Queue is empty — all caught up!</p>
                 </div>
               )}
               <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filtered.length} label="orders" />

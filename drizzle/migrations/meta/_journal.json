@@ -204,6 +204,13 @@
       "when": 1797083100000,
       "tag": "0028_reconcile_mtn_order_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797086140242,
+      "tag": "0029_fix_mtn_repin_service_role",
+      "breakpoints": true
     }
   ]
 }
