@@ -34,6 +34,10 @@ interface MtnManagement {
 
 type PendingMtnChange = { provider: 'PowerTop' | 'iGet' | 'Manual'; label: string } | null;
 
+function toMtnRpcProvider(provider: 'PowerTop' | 'iGet' | 'Manual'): 'Portal-02' | 'iGet' | 'Manual' {
+  return provider === 'PowerTop' ? 'Portal-02' : provider;
+}
+
 export default function AdminApiPage() {
   const { user: authUser } = useAuth();
   const isSuperAdmin = authUser?.adminRole === 'Super Admin';
@@ -180,9 +184,9 @@ export default function AdminApiPage() {
     setSavingMtn(true);
     try {
       const { data, error } = await supabase.rpc('admin_switch_mtn_provider', {
-        p_provider: pendingMtnChange.provider,
+        p_provider: toMtnRpcProvider(pendingMtnChange.provider),
         p_bundle_type: mtnBundleType,
-        p_expected_provider: currentMtnProvider,
+        p_expected_provider: toMtnRpcProvider(currentMtnProvider),
       });
       if (error) throw error;
       setMtnMgmt(data as unknown as MtnManagement);
@@ -207,9 +211,9 @@ export default function AdminApiPage() {
     setMtnBundleType(newType);
     try {
       const { data, error } = await supabase.rpc('admin_switch_mtn_provider', {
-        p_provider: currentMtnProvider,
+        p_provider: toMtnRpcProvider(currentMtnProvider),
         p_bundle_type: newType,
-        p_expected_provider: currentMtnProvider,
+        p_expected_provider: toMtnRpcProvider(currentMtnProvider),
       });
       if (error) throw error;
       setMtnMgmt(data as unknown as MtnManagement);
