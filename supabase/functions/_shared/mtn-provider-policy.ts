@@ -43,8 +43,12 @@ export function shouldHoldForManualDelivery(input: {
   mtnPinnedApi: boolean;
   mtnPinnedManual: boolean;
   networkApiEnabled: boolean;
+  networkAvailable: boolean;
 }): boolean {
-  return input.mtnPinnedManual || (!input.mtnPinnedApi && !input.networkApiEnabled);
+  return input.mtnPinnedManual || (
+    !input.mtnPinnedApi &&
+    (!input.networkApiEnabled || !input.networkAvailable)
+  );
 }
 
 export function matchPowerTopPackage(
@@ -57,7 +61,13 @@ export function matchPowerTopPackage(
 
   return packages.find(item => {
     if (item.package_id === null || item.package_id === undefined || String(item.package_id).trim() === '') return false;
-    if (![item.service, item.network].some(value => value && normalize(value) === normalize(service))) return false;
+    if (item.service?.trim() && normalize(item.service) !== normalize(service)) return false;
+    if (
+      !item.service?.trim() &&
+      item.network?.trim() &&
+      normalize(item.network) !== 'mtn' &&
+      normalize(item.network) !== normalize(service)
+    ) return false;
 
     if (item.data_mb !== null && item.data_mb !== undefined && String(item.data_mb).trim() !== '') {
       const dataMb = Number(item.data_mb);
@@ -71,6 +81,20 @@ export function matchPowerTopPackage(
       return match !== null && Number(match[1]) === capacityGb;
     });
   }) ?? null;
+}
+
+export function buildPowerTopOrderPayload(input: {
+  service: PowerTopService;
+  packageId: string | number;
+  phone: string;
+  reference: string;
+}) {
+  return {
+    service: input.service,
+    package_id: input.packageId,
+    phone: input.phone,
+    reference: input.reference,
+  };
 }
 
 export function isPowerGhProvider(providerName: string | null | undefined): boolean {
@@ -100,9 +124,9 @@ export function matchPowerGhOrder(
 export function mapPowerGhStatus(rawStatus?: string | null): 'pending' | 'processing' | 'delivered' | 'failed' {
   const s = String(rawStatus ?? '').trim().toUpperCase();
   if (s === 'FULFILLED' || s === 'DELIVERED' || s === 'COMPLETED' || s === 'SUCCESS') return 'delivered';
-  if (s === 'PROCESSING') return 'processing';
+  if (s === 'PAID' || s === 'PROCESSING') return 'processing';
   if (s === 'FAILED' || s === 'REFUNDED' || s === 'CANCELLED') return 'failed';
-  return 'pending'; // PAID, PENDING, QUEUED
+  return 'pending'; // PENDING, QUEUED
 }
 
 export function mapIgetStatus(rawStatus?: string | null): 'pending' | 'processing' | 'delivered' | 'failed' {

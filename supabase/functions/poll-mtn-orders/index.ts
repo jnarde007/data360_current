@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
     if (configRes.error) throw configRes.error;
 
     const config = configRes.data;
-    const powerGhApiKey = Deno.env.get("POWERGH_API_KEY") || config?.api_key || Deno.env.get("POWERTOP_API_KEY") || "";
+    const powerGhApiKey = Deno.env.get("POWERGH_API_KEY") || Deno.env.get("POWERTOP_API_KEY") || config?.api_key || "";
     const baseUrl = (config?.api_base_url || "https://powergh.top").replace(/\/+$/, "");
     const orders: InFlightMtnOrder[] = [];
     const pageSize = 100;

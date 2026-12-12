@@ -7,6 +7,7 @@ import {
   isPowerGhProvider,
   isPowerTopService,
   matchPowerTopPackage,
+  buildPowerTopOrderPayload,
   shouldHoldForManualDelivery,
   type PowerTopCatalogPackage,
   mapPowerGhStatus,
@@ -358,18 +359,19 @@ serve(async (req) => {
         && !!(mtnSettings?.powertop_api_enabled || mtnSettings?.iget_api_enabled);
       const mtnPinnedApi = order.network === 'MTN'
         && (
-          ((order.provider_name === 'iGet' || isPowerGhProvider(order.provider_name)) && !!order.provider_routing_version)
+          (order.provider_name === 'iGet' || isPowerGhProvider(order.provider_name))
           || mtnUnassignedApiEnabled
         );
       const mtnPinnedManual = order.network === 'MTN' && order.provider_name === 'Manual';
+      const networkAvailable = order.network === 'MTN' || config?.available_for_purchase !== false;
       const apiDisabled = shouldHoldForManualDelivery({
         mtnPinnedApi,
         mtnPinnedManual,
         networkApiEnabled: config?.enabled === true,
+        networkAvailable,
       });
-      const networkUnavailable = !!config && config.available_for_purchase === false;
 
-      if (apiDisabled || networkUnavailable) {
+      if (apiDisabled) {
         await supabase
           .from("orders")
           .update({ delivery_mode: "manual", status: "pending" })
@@ -379,7 +381,7 @@ serve(async (req) => {
           JSON.stringify({
             success: true,
             mode: "manual",
-            message: networkUnavailable
+            message: !networkAvailable
               ? "Network unavailable for purchase, order routed to manual review"
               : "Network API not enabled, order is manual",
           }),
@@ -440,15 +442,36 @@ serve(async (req) => {
     let providerBody: Record<string, unknown> = {};
 
     const normalizedPhone = normalizeGhanaPhone(order.recipient_phone);
+    const holdForManualReview = async (reason: string, detail?: string) => {
+      const providerResponse = {
+        error: reason,
+        ...(detail ? { detail } : {}),
+        manual_fallback: true,
+      };
+      const { error } = await supabase
+        .from("orders")
+        .update({
+          status: "pending",
+          delivery_mode: "manual",
+          provider_response: providerResponse,
+        })
+        .eq("id", order_id);
+      if (error) throw error;
+      return new Response(JSON.stringify({
+        success: true,
+        mode: "manual",
+        message: `${reason}; order held for manual review.`,
+      }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    };
 
     // ================= DISPATCH TO CHOSEN PROVIDER =================
     if (isPowerGhProvider(providerName)) {
       const apiKey = Deno.env.get("POWERGH_API_KEY") || Deno.env.get("POWERTOP_API_KEY") || config?.api_key;
       if (!apiKey) {
-        await supabase.from("orders").update({ status: "failed", provider_response: { error: "PowerTop API key is not configured" } }).eq("id", order_id);
-        return new Response(JSON.stringify({ success: false, error: "PowerTop API key is not configured" }), {
-          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return holdForManualReview("PowerTop API key is not configured");
       }
 
       const powerTopBaseUrl = (config?.api_base_url || "https://powergh.top").replace(/\/+$/, "");
@@ -463,30 +486,38 @@ serve(async (req) => {
         });
       }
       const service = requestedService;
-      const pkgRes = await fetch(`${powerTopBaseUrl}/api/v1/packages`, {
-        headers: { Authorization: `Bearer ${apiKey}` },
-      });
-      const pkgData = await pkgRes.json().catch(() => null);
-      if (!pkgRes.ok) {
-        const detail = pkgData && typeof pkgData === "object" && "message" in pkgData
-          ? String(pkgData.message)
-          : `HTTP ${pkgRes.status}`;
-        await supabase.from("orders").update({
-          status: "failed",
-          provider_response: { error: "PowerTop package catalog request failed", detail },
-        }).eq("id", order_id);
-        return new Response(JSON.stringify({ success: false, error: `PowerTop package catalog request failed: ${detail}` }), {
-          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      const catalogUrl = new URL(`${powerTopBaseUrl}/api/v1/packages`);
+      catalogUrl.searchParams.set("service", service);
+      let pkgRes: Response;
+      let pkgData: Record<string, unknown> | null;
+      const catalogController = new AbortController();
+      const catalogTimeout = setTimeout(() => catalogController.abort(), 15_000);
+      try {
+        pkgRes = await fetch(catalogUrl, {
+          headers: { Authorization: `Bearer ${apiKey}` },
+          signal: catalogController.signal,
         });
+        pkgData = await pkgRes.json().catch(() => null);
+      } catch (catalogError) {
+        const detail = catalogError instanceof Error ? catalogError.message : String(catalogError);
+        console.error("PowerTop package catalog request failed:", detail);
+        return holdForManualReview("PowerTop package catalog request failed", detail);
+      } finally {
+        clearTimeout(catalogTimeout);
+      }
+      if (!pkgRes.ok) {
+        const detail = typeof pkgData?.error === "string"
+          ? pkgData.error
+          : typeof pkgData?.message === "string"
+            ? pkgData.message
+            : `HTTP ${pkgRes.status}`;
+        return holdForManualReview("PowerTop package catalog request failed", detail);
       }
       const packages = powerTopPackagesFrom(pkgData);
       const matchedPkg = matchPowerTopPackage(packages, service, volume);
 
       if (!matchedPkg || matchedPkg.package_id === null || matchedPkg.package_id === undefined) {
-        await supabase.from("orders").update({ status: "failed", provider_response: { error: `No PowerTop package found for ${volume}GB` } }).eq("id", order_id);
-        return new Response(JSON.stringify({ success: false, error: `No matching PowerTop package found for ${volume}GB` }), {
-          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return holdForManualReview(`No PowerTop package found for ${volume}GB on ${service}`);
       }
 
       providerUrl = `${powerTopBaseUrl}/api/v1/orders`;
@@ -494,11 +525,12 @@ serve(async (req) => {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
       };
-      providerBody = {
-        recipient: normalizedPhone,
-        package_id: matchedPkg.package_id,
+      providerBody = buildPowerTopOrderPayload({
+        service,
+        packageId: matchedPkg.package_id,
+        phone: normalizedPhone,
         reference: order.short_id,
-      };
+      });
 
     } else if (providerName === "iGet") {
       const isMtn = order.network === 'MTN';
@@ -519,10 +551,7 @@ serve(async (req) => {
       const bundleType = isMtn ? (order.provider_bundle_type || "mtnup2u") : ((extraParams as Record<string, string>).bundle_type || "");
 
       if (!igetApiKey) {
-        await supabase.from("orders").update({ status: "failed", provider_response: { error: "iGet API key not configured" } }).eq("id", order_id);
-        return new Response(JSON.stringify({ success: false, error: "iGet API key not configured" }), {
-          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return holdForManualReview("iGet API key is not configured");
       }
 
       providerUrl = `${igetConfig.api_base_url}/api/developer/orders/place`;

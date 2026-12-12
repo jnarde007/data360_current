@@ -3,9 +3,11 @@ import {
   resolveMtnProvider,
   validateMtnIgetPurchase,
   mapIgetStatus,
+  mapPowerGhStatus,
   mustHoldMtnSubmission,
   capacitiesFromCatalog,
   matchPowerTopPackage,
+  buildPowerTopOrderPayload,
   shouldHoldForManualDelivery,
 } from '../../supabase/functions/_shared/mtn-provider-policy';
 
@@ -50,6 +52,9 @@ describe('MTN provider safeguards', () => {
   it.each(['pending', 'processing', undefined, 'queued', 'accepted', 201])('does not deliver on status %s', status => {
     expect(mapIgetStatus(status)).not.toBe('delivered');
   });
+  it('treats a PowerTop PAID response as an in-flight order', () => {
+    expect(mapPowerGhStatus('PAID')).toBe('processing');
+  });
   it.each(['completed', 'success', 'delivered'])('delivers only when provider confirms %s', status => {
     expect(mapIgetStatus(status)).toBe('delivered');
   });
@@ -80,11 +85,30 @@ describe('MTN provider safeguards', () => {
       { package_id: '11gb', service: 'mtn1', name: 'MTN 11GB' },
     ], 'mtn1', 1)).toBeNull();
   });
+  it('matches the documented service-filtered PowerTop catalog shape', () => {
+    const catalogPackage = { package_id: 12, name: '1GB', data_mb: 1000 };
+    expect(matchPowerTopPackage([catalogPackage, { ...catalogPackage, package_id: 13, network: 'MTN' }], 'mtn1', 1))
+      .toBe(catalogPackage);
+  });
+  it('builds the documented PowerTop order request fields', () => {
+    expect(buildPowerTopOrderPayload({
+      service: 'mtn1',
+      packageId: 12,
+      phone: '0244123456',
+      reference: 'order-1001',
+    })).toEqual({
+      service: 'mtn1',
+      package_id: 12,
+      phone: '0244123456',
+      reference: 'order-1001',
+    });
+  });
   it('dispatches MTN orders pinned to an API without requiring a generic network API row', () => {
     expect(shouldHoldForManualDelivery({
       mtnPinnedApi: true,
       mtnPinnedManual: false,
       networkApiEnabled: false,
+      networkAvailable: false,
     })).toBe(false);
   });
   it('holds Manual-pinned MTN orders even when an API is enabled', () => {
@@ -92,6 +116,7 @@ describe('MTN provider safeguards', () => {
       mtnPinnedApi: false,
       mtnPinnedManual: true,
       networkApiEnabled: true,
+      networkAvailable: true,
     })).toBe(true);
   });
   it('keeps other networks manual when their API config is missing or disabled', () => {
@@ -99,6 +124,15 @@ describe('MTN provider safeguards', () => {
       mtnPinnedApi: false,
       mtnPinnedManual: false,
       networkApiEnabled: false,
+      networkAvailable: true,
+    })).toBe(true);
+  });
+  it('holds other networks when purchase availability is disabled', () => {
+    expect(shouldHoldForManualDelivery({
+      mtnPinnedApi: false,
+      mtnPinnedManual: false,
+      networkApiEnabled: true,
+      networkAvailable: false,
     })).toBe(true);
   });
 });
