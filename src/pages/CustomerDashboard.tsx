@@ -9,7 +9,7 @@ import { CustomerLayout } from '@/components/CustomerLayout';
 import { formatGHS } from '@/lib/mock-data';
 import { supabase } from '@/integrations/supabase/client';
 import { useRealtimeRefresh } from '@/hooks/use-realtime-refresh';
-import { Wallet, ShoppingCart, TrendingUp, Clock, CreditCard, History, User, Users, MessageCircle, ArrowRight, Loader2, LifeBuoy, FileSearch, UserPlus } from 'lucide-react';
+import { Wallet, ShoppingCart, TrendingUp, Clock, CreditCard, History, User, Users, MessageCircle, ArrowRight, Loader2, LifeBuoy, FileSearch, UserPlus, Store } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { countOperationalOrders, countDeliveredOrders, totalSpent as calcTotalSpent, isOperational, TERMINAL_STATUS_FILTER } from '@/lib/order-metrics';
@@ -172,7 +172,7 @@ export default function CustomerDashboard() {
             {[
               { to: '/checker', label: 'Results Checker', icon: FileSearch, accent: 'icon-box-primary' },
               { to: '/afa', label: 'AFA Registration', icon: UserPlus, accent: 'icon-box-amber' },
-              { to: '/affiliate', label: 'Referrals', icon: Users, accent: 'icon-box-purple' },
+              { to: '/my-store', label: 'My Store', icon: Store, accent: 'icon-box-teal' },
               { to: '/support', label: 'Support Chat', icon: MessageCircle, accent: 'icon-box-success' },
             ].map(a => (
               <Link key={a.to} to={a.to} className="group">
