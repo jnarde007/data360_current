@@ -2,7 +2,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { resolveIgetConfig } from "../_shared/iget-config.ts";
 import {
-  resolveMtnProvider,
   mustHoldMtnSubmission,
   isPowerGhProvider,
   isPowerTopService,
@@ -32,6 +31,13 @@ function normalizeGhanaPhone(phone: string): string {
     cleaned = "0" + cleaned.slice(3);
   }
   return cleaned;
+}
+
+function canonicalMtnProvider(provider: string | null | undefined): "PowerTop" | "iGet" | null {
+  if (!provider) return null;
+  if (isPowerGhProvider(provider)) return "PowerTop";
+  if (provider === "iGet") return "iGet";
+  return null;
 }
 
 function powerTopPackagesFrom(data: unknown): PowerTopCatalogPackage[] {
@@ -69,10 +75,15 @@ serve(async (req) => {
       admin_send,
       provider_override: requestedProviderOverride,
       target_provider: targetProvider,
+      provider: legacyProviderField,
       bundle_type: overrideBundleType,
+      powertop_service: requestedPowerTopService,
     } = reqBody;
-    const provider_override = requestedProviderOverride || targetProvider;
+
+    const requestedAdminProvider = requestedProviderOverride || targetProvider || legacyProviderField;
     let isAdminSend = false;
+    let adminUserId: string | null = null;
+    let adminRecordId: string | null = null;
 
     if (!order_id) {
       return new Response(JSON.stringify({ error: "Missing order_id" }), {
@@ -112,14 +123,17 @@ serve(async (req) => {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
+
       isAdminSend = true;
+      adminUserId = userData.user.id;
+      adminRecordId = adminRecord.id;
     }
 
     let preflightManualMtnStatus: string | null = null;
     if (isAdminSend) {
       const { data: preflightOrder, error: preflightError } = await supabase
         .from("orders")
-        .select("id, network, provider_name, status, provider_submission_reference, provider_submission_started_at, provider_submission_uncertain, provider_reference, provider_order_id")
+        .select("id, network, provider_name, provider_routing_version, status, provider_submission_reference, provider_submission_started_at, provider_submission_uncertain, provider_reference, provider_order_id")
         .eq("id", order_id)
         .maybeSingle();
       if (preflightError) throw preflightError;
@@ -131,21 +145,30 @@ serve(async (req) => {
       }
 
       if (preflightOrder.network === "MTN" && preflightOrder.provider_name === "Manual") {
-        if (mustHoldMtnSubmission(preflightOrder)) {
-          return new Response(JSON.stringify({ error: "This MTN order already has provider submission evidence and cannot be re-pinned." }), {
-            status: 409,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
+        if (mustHoldMtnSubmission(preflightOrder) || (preflightOrder.provider_routing_version ?? 1) > 1) {
+          return new Response(
+            JSON.stringify({ error: "This MTN order already has submission evidence or has already been re-pinned once." }),
+            { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
         }
+
+        const chosenProvider = canonicalMtnProvider(requestedAdminProvider);
+        if (!chosenProvider) {
+          return new Response(
+            JSON.stringify({ error: "Select PowerTop or iGet in the Send to API dialog for Manual MTN orders." }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
         preflightManualMtnStatus = preflightOrder.status;
-      } else if (preflightOrder.network === "MTN" && provider_override) {
-        const pinnedProvider = isPowerGhProvider(preflightOrder.provider_name) ? "PowerTop" : preflightOrder.provider_name;
-        const requestedProvider = isPowerGhProvider(provider_override) ? "PowerTop" : provider_override;
-        if (requestedProvider !== pinnedProvider) {
-          return new Response(JSON.stringify({ error: "MTN provider pins are immutable; send this order through its pinned provider." }), {
-            status: 409,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
+      } else if (preflightOrder.network === "MTN" && requestedAdminProvider) {
+        const pinnedProvider = canonicalMtnProvider(preflightOrder.provider_name);
+        const requestedProvider = canonicalMtnProvider(requestedAdminProvider);
+        if (requestedProvider && pinnedProvider && requestedProvider !== pinnedProvider) {
+          return new Response(
+            JSON.stringify({ error: "MTN provider pins are immutable; send this order through its pinned provider." }),
+            { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
         }
       }
     }
@@ -256,63 +279,56 @@ serve(async (req) => {
       mtnSettings = data;
     }
 
+    // Admin single re-pin for never-submitted MTN "Manual" orders:
+    // Allows choosing PowerTop or iGet regardless of global auto-dispatch toggles.
     if (isAdminSend && order.network === "MTN" && order.provider_name === "Manual") {
-      if (mustHoldMtnSubmission(order)) {
-        return new Response(JSON.stringify({ error: "This MTN order already has provider submission evidence and cannot be re-pinned." }), {
-          status: 409,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-
-      const activeProvider = mtnSettings?.powertop_api_enabled
-        ? "PowerTop"
-        : mtnSettings?.iget_api_enabled
-          ? "iGet"
-          : null;
-      if (!activeProvider) {
-        const { error: manualError } = await supabase
+      if (mustHoldMtnSubmission(order) || (order.provider_routing_version ?? 1) > 1) {
+        const { error: restoreError } = await supabase
           .from("orders")
-          .update({ status: "pending", delivery_mode: "manual" })
-          .eq("id", order_id);
-        if (manualError) throw manualError;
-        return new Response(JSON.stringify({ success: true, mode: "manual", message: "No MTN API provider is enabled; order remains manual." }), {
-          status: 200,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+          .update({ status: preflightManualMtnStatus || "pending" })
+          .eq("id", order_id)
+          .eq("status", "submitting");
+        if (restoreError) console.error("Could not restore MTN order status:", restoreError);
+
+        return new Response(
+          JSON.stringify({ error: "This MTN order already has submission evidence or has already been re-pinned once." }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
       }
 
-      if (provider_override) {
-        const requestedProvider = isPowerGhProvider(provider_override) ? "PowerTop" : provider_override;
-        if (requestedProvider !== activeProvider) {
-          const { error: restoreError } = await supabase
-            .from("orders")
-            .update({ status: preflightManualMtnStatus || "pending" })
-            .eq("id", order_id)
-            .eq("status", "submitting");
-          if (restoreError) console.error("Could not restore MTN order after provider mismatch:", restoreError);
-          return new Response(JSON.stringify({ error: `This Manual MTN order can only be re-pinned to the currently enabled provider (${activeProvider}).` }), {
-            status: 409,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
-        }
+      const chosenProvider = canonicalMtnProvider(requestedAdminProvider);
+      if (!chosenProvider) {
+        const { error: restoreError } = await supabase
+          .from("orders")
+          .update({ status: preflightManualMtnStatus || "pending" })
+          .eq("id", order_id)
+          .eq("status", "submitting");
+        if (restoreError) console.error("Could not restore MTN order status:", restoreError);
+
+        return new Response(
+          JSON.stringify({ error: "Select PowerTop or iGet in the Send to API dialog for Manual MTN orders." }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
       }
 
       const savedPowerTopService = mtnSettings?.powertop_service || "";
-      const bundleType = activeProvider === "PowerTop"
-        ? (isPowerTopService(savedPowerTopService) ? savedPowerTopService : "mtn1")
-        : (mtnSettings?.iget_bundle_type || "mtnup2u");
+      const candidatePowerTopService = requestedPowerTopService || overrideBundleType || savedPowerTopService || "mtn1";
+      const bundleType = chosenProvider === "PowerTop"
+        ? (isPowerTopService(candidatePowerTopService) ? candidatePowerTopService : "mtn1")
+        : (overrideBundleType || mtnSettings?.iget_bundle_type || "mtnup2u");
+
       const { data: repinnedOrder, error: repinError } = await supabase
         .from("orders")
         .update({
           delivery_mode: "api",
-          provider_name: activeProvider,
+          provider_name: chosenProvider,
           provider_bundle_type: bundleType,
-          provider_routing_version: order.provider_routing_version || 1,
         })
         .eq("id", order_id)
         .eq("provider_name", "Manual")
         .select("*")
         .maybeSingle();
+
       if (repinError || !repinnedOrder) {
         console.error("MTN manual order re-pin failed:", repinError);
         const { error: restoreError } = await supabase
@@ -321,50 +337,62 @@ serve(async (req) => {
           .eq("id", order_id)
           .eq("status", "submitting");
         if (restoreError) console.error("Could not restore MTN order after failed re-pin:", restoreError);
-        return new Response(JSON.stringify({ error: "MTN order could not be re-pinned. Refresh the provider settings and try again." }), {
-          status: 409,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+
+        return new Response(
+          JSON.stringify({ error: repinError?.message || "MTN order could not be re-pinned." }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
       }
+
       Object.assign(order, repinnedOrder);
+      console.log(JSON.stringify({
+        event: "mtn_manual_repinned",
+        order_id,
+        short_id: order.short_id,
+        provider: chosenProvider,
+        service_or_bundle: bundleType,
+        routing_version: order.provider_routing_version,
+        admin_id: adminRecordId,
+        admin_auth_user_id: adminUserId,
+      }));
     }
 
     // Non-MTN admin overrides retain their existing behavior; MTN routing is pinned.
-    if (isAdminSend && provider_override && order.network !== "MTN") {
+    if (isAdminSend && requestedAdminProvider && order.network !== "MTN") {
       let targetBundle = overrideBundleType;
       if (!targetBundle) {
-        if (isPowerGhProvider(provider_override)) targetBundle = 'mtn1';
-        else if (provider_override === 'iGet') targetBundle = order.network === 'MTN' ? 'mtnup2u' : (config?.extra_params?.bundle_type || 'default');
+        if (isPowerGhProvider(requestedAdminProvider)) targetBundle = "mtn1";
+        else if (requestedAdminProvider === "iGet") targetBundle = config?.extra_params?.bundle_type || "default";
       }
 
-      await supabase.from('orders').update({
-        delivery_mode: 'api',
-        provider_name: provider_override,
+      await supabase.from("orders").update({
+        delivery_mode: "api",
+        provider_name: requestedAdminProvider,
         provider_bundle_type: targetBundle,
         provider_submission_started_at: null,
         provider_submission_uncertain: false,
-      }).eq('id', order_id);
+      }).eq("id", order_id);
 
-      order.provider_name = provider_override;
+      order.provider_name = requestedAdminProvider;
       order.provider_bundle_type = targetBundle;
-      order.delivery_mode = 'api';
+      order.delivery_mode = "api";
       order.provider_submission_started_at = null;
       order.provider_submission_uncertain = false;
     }
 
-    // If automated/customer order: check if global API is enabled
+    // Automated/customer order routing: global toggles govern automated checkout only.
     if (!isAdminSend) {
-      const mtnUnassignedApiEnabled = order.network === 'MTN'
+      const mtnUnassignedApiEnabled = order.network === "MTN"
         && !order.provider_name
         && !order.provider_routing_version
         && !!(mtnSettings?.powertop_api_enabled || mtnSettings?.iget_api_enabled);
-      const mtnPinnedApi = order.network === 'MTN'
+      const mtnPinnedApi = order.network === "MTN"
         && (
-          (order.provider_name === 'iGet' || isPowerGhProvider(order.provider_name))
+          (order.provider_name === "iGet" || isPowerGhProvider(order.provider_name))
           || mtnUnassignedApiEnabled
         );
-      const mtnPinnedManual = order.network === 'MTN' && order.provider_name === 'Manual';
-      const networkAvailable = order.network === 'MTN' || config?.available_for_purchase !== false;
+      const mtnPinnedManual = order.network === "MTN" && order.provider_name === "Manual";
+      const networkAvailable = order.network === "MTN" || config?.available_for_purchase !== false;
       const apiDisabled = shouldHoldForManualDelivery({
         mtnPinnedApi,
         mtnPinnedManual,
@@ -404,37 +432,26 @@ serve(async (req) => {
     }
 
     const extraParams = typeof config?.extra_params === "object" ? config.extra_params : {};
-    let pinnedMtnProvider: string | null = null;
-    if (order.network === 'MTN' && (order.provider_routing_version || order.provider_name)) {
-      try {
-        pinnedMtnProvider = resolveMtnProvider(order);
-      } catch {
-        await supabase.from('orders').update({
-          status: 'pending',
-          delivery_mode: 'manual',
-          provider_response: { error: 'unsupported_mtn_provider_pin' },
-        }).eq('id', order_id);
-        return new Response(JSON.stringify({
-          success: true,
-          mode: 'manual',
-          message: 'MTN order has an unsupported provider pin and was held for manual review',
-        }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-      }
-    }
-    const activeMtnProvider = mtnSettings?.powertop_api_enabled
-      ? 'PowerTop'
-      : mtnSettings?.iget_api_enabled
-        ? 'iGet'
-        : null;
-    let providerName = (order.network === 'MTN'
-      ? pinnedMtnProvider || activeMtnProvider || 'Manual'
-      : provider_override || (extraParams as Record<string, string>).provider || 'iGet');
 
-    // Manual orders remain manual unless an authenticated admin re-pinned them above.
-    if (providerName === 'Manual') {
-      await supabase.from('orders').update({ status: 'pending', delivery_mode: 'manual' }).eq('id', order_id);
-      return new Response(JSON.stringify({ success: true, mode: 'manual', message: 'Order held for manual processing' }), {
-        status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    // For MTN: honor the order's pinned provider first (including a newly re-pinned Manual order),
+    // falling back to enabled global MTN settings only if unassigned, and otherwise Manual.
+    const activeMtnProvider = mtnSettings?.powertop_api_enabled
+      ? "PowerTop"
+      : mtnSettings?.iget_api_enabled
+        ? "iGet"
+        : null;
+    const pinnedMtnProvider = order.network === "MTN"
+      ? canonicalMtnProvider(order.provider_name)
+      : null;
+
+    const providerName = order.network === "MTN"
+      ? (pinnedMtnProvider || (order.provider_name === "Manual" ? "Manual" : activeMtnProvider) || "Manual")
+      : (requestedAdminProvider || (extraParams as Record<string, string>).provider || "iGet");
+
+    if (providerName === "Manual") {
+      await supabase.from("orders").update({ status: "pending", delivery_mode: "manual" }).eq("id", order_id);
+      return new Response(JSON.stringify({ success: true, mode: "manual", message: "Order held for manual processing" }), {
+        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
@@ -534,7 +551,7 @@ serve(async (req) => {
       });
 
     } else if (providerName === "iGet") {
-      const isMtn = order.network === 'MTN';
+      const isMtn = order.network === "MTN";
       let igetConfigs = [config];
       if (isMtn) {
         const { data: sharedCfg } = await supabase
@@ -567,7 +584,6 @@ serve(async (req) => {
         bundleType,
         webhookUrl: igetWebhookUrl,
       };
-
     }
 
     if (!providerUrl) {
@@ -581,12 +597,12 @@ serve(async (req) => {
     }
 
     // Set submission started
-    await supabase.from('orders').update({
-      delivery_mode: 'api',
+    await supabase.from("orders").update({
+      delivery_mode: "api",
       provider_name: providerName,
       provider_submission_started_at: new Date().toISOString(),
       provider_submission_uncertain: false,
-    }).eq('id', order_id);
+    }).eq("id", order_id);
 
     // Call provider API
     let providerRes: Response;
@@ -601,52 +617,52 @@ serve(async (req) => {
       });
       clearTimeout(timeout);
     } catch (fetchError) {
-      await supabase.from('orders').update({
-        status: 'failed',
+      await supabase.from("orders").update({
+        status: "failed",
         provider_submission_uncertain: true,
-        provider_response: { error: 'SUBMISSION_UNCERTAIN', detail: (fetchError as Error).message },
-      }).eq('id', order_id);
-      return new Response(JSON.stringify({ success: false, error: 'Provider request timed out; order flagged for reconciliation' }), {
+        provider_response: { error: "SUBMISSION_UNCERTAIN", detail: (fetchError as Error).message },
+      }).eq("id", order_id);
+      return new Response(JSON.stringify({ success: false, error: "Provider request timed out; order flagged for reconciliation" }), {
         status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
     const providerData = await providerRes.json().catch(() => ({}));
 
-    if (providerRes.ok && (providerData.success || providerData.status === 'processing' || providerData.reference || !providerData.error)) {
-      let initialStatus = 'processing';
+    if (providerRes.ok && (providerData.success || providerData.status === "processing" || providerData.reference || !providerData.error)) {
+      let initialStatus = "processing";
       if (isPowerGhProvider(providerName)) {
         initialStatus = mapPowerGhStatus(providerData.data?.status || providerData.status);
-      } else if (providerName === 'iGet') {
+      } else if (providerName === "iGet") {
         const rawStatus = providerData.data?.order?.status || providerData.status;
-        initialStatus = (rawStatus || '').toLowerCase() === 'completed' ? 'delivered' : 'processing';
+        initialStatus = (rawStatus || "").toLowerCase() === "completed" ? "delivered" : "processing";
       }
 
-      const orderRef = providerData.reference || providerData.data?.order?.orderReference || providerData.data?.order_id || providerData.orderId || '';
+      const orderRef = providerData.reference || providerData.data?.order?.orderReference || providerData.data?.order_id || providerData.orderId || "";
       const orderIdVal = String(providerData.order_id || providerData.data?.order_id || providerData.data?.order?.id || providerData.data?.id || providerData.orderId || orderRef);
 
-      await supabase.from('orders').update({
+      await supabase.from("orders").update({
         status: initialStatus,
-        delivery_mode: 'api',
+        delivery_mode: "api",
         provider_name: providerName,
         provider_order_id: orderIdVal,
         provider_reference: orderRef,
         provider_response: providerData,
         provider_submission_uncertain: false,
-      }).eq('id', order_id);
+      }).eq("id", order_id);
 
       return new Response(
-        JSON.stringify({ success: true, mode: 'api', provider: providerName, reference: orderRef }),
+        JSON.stringify({ success: true, mode: "api", provider: providerName, reference: orderRef }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     } else {
       const failureReason = providerData?.message || providerData?.error || "Provider rejected the order";
-      await supabase.from('orders').update({
-        status: 'failed',
-        delivery_mode: 'api',
+      await supabase.from("orders").update({
+        status: "failed",
+        delivery_mode: "api",
         provider_name: providerName,
         provider_response: providerData,
-      }).eq('id', order_id);
+      }).eq("id", order_id);
 
       return new Response(
         JSON.stringify({ success: false, error: failureReason }),
