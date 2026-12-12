@@ -7,6 +7,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { formatGHS } from '@/lib/utils';
 import { Store, Loader2, Pause, Play, Check, X, ExternalLink, TrendingUp, Eye, MousePointerClick, ShoppingCart, Trash2, Search, ArrowUpDown } from 'lucide-react';
@@ -19,6 +21,43 @@ import { format } from 'date-fns';
 const PAGE_SIZE = 20;
 
 export default function AdminStoresPage() {
+  const { toast } = useToast();
+  const [storesCount, setStoresCount] = useState(0);
+  const [pendingWithdrawalsCount, setPendingWithdrawalsCount] = useState(0);
+
+  const loadTabCounts = useCallback(async () => {
+    const [storesResult, withdrawalsResult] = await Promise.all([
+      supabase.rpc('admin_store_management_list' as any),
+      supabase.from('store_withdrawals' as any).select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+    ]);
+    if (storesResult.error || withdrawalsResult.error) {
+      const error = storesResult.error || withdrawalsResult.error;
+      toast({ title: 'Could not load store counts', description: error?.message, variant: 'destructive' });
+      return;
+    }
+    setStoresCount(Array.isArray(storesResult.data) ? storesResult.data.length : 0);
+    setPendingWithdrawalsCount(withdrawalsResult.count || 0);
+  }, [toast]);
+
+  useEffect(() => { loadTabCounts(); }, [loadTabCounts]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const refresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(loadTabCounts, 400);
+    };
+    const channel = supabase
+      .channel('admin-store-tab-counts')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'store_withdrawals' }, refresh)
+      .subscribe();
+    return () => {
+      if (timer) clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
+  }, [loadTabCounts]);
+
   return (
     <AdminLayout>
       <div className="space-y-4">
@@ -35,8 +74,15 @@ export default function AdminStoresPage() {
           <TabsList className="flex flex-wrap h-auto">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="top">Top Stores</TabsTrigger>
-            <TabsTrigger value="stores">All Stores</TabsTrigger>
-            <TabsTrigger value="withdrawals">Withdrawals</TabsTrigger>
+            <TabsTrigger value="stores">All Stores <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-[10px] tabular-nums">{storesCount}</span></TabsTrigger>
+            <TabsTrigger value="withdrawals">
+              Withdrawals
+              {pendingWithdrawalsCount > 0 && (
+                <span className="ml-1 rounded-full bg-amber/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber tabular-nums">
+                  {pendingWithdrawalsCount}
+                </span>
+              )}
+            </TabsTrigger>
             <TabsTrigger value="sms">SMS Templates</TabsTrigger>
           </TabsList>
           <TabsContent value="overview"><GlobalOverview /></TabsContent>
@@ -85,17 +131,29 @@ function GlobalOverview() {
   const d = data || {};
   const conv = Number(d.total_visits || 0) > 0 ? ((Number(d.total_orders || 0) / Number(d.total_visits)) * 100).toFixed(1) : '0';
   return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
-      <MetricCard label="Total Stores" value={String(d.total_stores || 0)} icon={Store} accent="blue" />
-      <MetricCard label="Active Stores" value={String(d.active_stores || 0)} icon={Store} accent="green" />
-      <MetricCard label="Visits (30d)" value={String(d.total_visits || 0)} icon={Eye} accent="teal" />
-      <MetricCard label="Clicks (30d)" value={String(d.total_clicks || 0)} icon={MousePointerClick} accent="purple" />
-      <MetricCard label="Checkouts (30d)" value={String(d.total_checkouts || 0)} icon={ShoppingCart} accent="amber" />
-      <MetricCard label="Orders (30d)" value={String(d.total_orders || 0)} icon={TrendingUp} accent="blue" />
-      <MetricCard label="Gross Revenue (30d)" value={formatGHS(Number(d.gross_revenue || 0))} icon={TrendingUp} accent="green" />
-      <MetricCard label="Owner Profit (30d)" value={formatGHS(Number(d.total_owner_profit || 0))} icon={TrendingUp} accent="teal" />
-      <MetricCard label="Conversion" value={`${conv}%`} icon={TrendingUp} accent="purple" />
-      <MetricCard label="Pending Withdrawals" value={formatGHS(Number(d.pending_withdrawals || 0))} icon={ShoppingCart} accent="amber" />
+    <div className="mt-4 space-y-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <MetricCard label="Total Stores" value={String(d.total_stores || 0)} subtitle={`${d.active_stores || 0} active`} icon={Store} accent="blue" />
+        <MetricCard label="Gross Revenue (30d)" value={formatGHS(Number(d.gross_revenue || 0))} icon={TrendingUp} accent="green" />
+        <MetricCard label="Owner Profit (30d)" value={formatGHS(Number(d.total_owner_profit || 0))} icon={TrendingUp} accent="teal" />
+        <MetricCard label="Pending Withdrawals" value={formatGHS(Number(d.pending_withdrawals || 0))} icon={ShoppingCart} accent="amber" />
+      </div>
+      <Card className="p-4">
+        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Funnel Analytics (30d)</h3>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            { label: 'Visits', value: d.total_visits || 0 },
+            { label: 'Clicks', value: d.total_clicks || 0 },
+            { label: 'Checkouts', value: d.total_checkouts || 0 },
+            { label: 'Conversion Rate', value: `${conv}%` },
+          ].map(metric => (
+            <div key={metric.label} className="rounded-xl bg-muted/40 px-3 py-2.5">
+              <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{metric.label}</p>
+              <p className="mt-1 font-mono text-lg font-semibold tabular-nums">{metric.value}</p>
+            </div>
+          ))}
+        </div>
+      </Card>
     </div>
   );
 }
@@ -109,7 +167,7 @@ const ACCENTS: Record<string, { icon: string; ring: string; value: string; bar: 
   red:    { icon: 'icon-box-destructive', ring: 'border-l-[3px] border-l-destructive/60', value: 'text-destructive', bar: 'from-destructive/[0.06]' },
 };
 
-function MetricCard({ label, value, icon: Icon, accent = 'blue' }: any) {
+function MetricCard({ label, value, icon: Icon, accent = 'blue', subtitle }: any) {
   const a = ACCENTS[accent] || ACCENTS.blue;
   return (
     <Card className={`relative overflow-hidden p-4 ${a.ring} transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md`}>
@@ -121,6 +179,7 @@ function MetricCard({ label, value, icon: Icon, accent = 'blue' }: any) {
         </div>
       </div>
       <p className={`relative text-xl font-bold tabular-nums tracking-tight ${a.value}`}>{value}</p>
+      {subtitle && <p className="relative mt-1 text-[11px] text-muted-foreground">{subtitle}</p>}
     </Card>
   );
 }
@@ -151,24 +210,48 @@ function TopStores() {
   return (
     <Card className="p-4 mt-4">
       <h3 className="text-sm font-semibold mb-3">Top stores by revenue (last 30 days)</h3>
-      <Table>
-        <TableHeader><TableRow><TableHead>Store</TableHead><TableHead>Owner</TableHead><TableHead>Status</TableHead><TableHead>Orders</TableHead><TableHead>Revenue</TableHead><TableHead>Profit</TableHead></TableRow></TableHeader>
-        <TableBody>
-          {rows.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-sm text-muted-foreground py-8">No store sales in this period.</TableCell></TableRow>}
-          {rows.map((r: any) => (
-            <TableRow key={r.store_id}>
-              <TableCell>
-                <a href={`/store/${r.slug}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline inline-flex items-center gap-1">{r.name}<ExternalLink className="w-3 h-3" /></a>
-              </TableCell>
-              <TableCell className="text-xs">{r.owner_name || '—'}</TableCell>
-              <TableCell><StatusBadge status={r.status} /></TableCell>
-              <TableCell>{r.orders}</TableCell>
-              <TableCell>{formatGHS(Number(r.revenue))}</TableCell>
-              <TableCell className="text-primary font-semibold">{formatGHS(Number(r.profit))}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <div className="space-y-2 md:hidden">
+        {rows.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">No store sales in this period.</p>}
+        {rows.map((r: any, index: number) => (
+          <div key={r.store_id} className="rounded-2xl border border-border/60 bg-card/60 p-3.5">
+            <div className="flex items-start gap-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-xs font-bold">{index + 1}</span>
+              <div className="min-w-0 flex-1">
+                <a href={`/store/${r.slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1 truncate text-sm font-semibold text-primary hover:underline">
+                  <span className="truncate">{r.name}</span><ExternalLink className="h-3 w-3 shrink-0" />
+                </a>
+                <p className="truncate text-[11px] text-muted-foreground">{r.owner_name || 'Store owner'}</p>
+              </div>
+              <StatusBadge status={r.status} />
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border/50 pt-3">
+              <div><p className="text-[9px] uppercase tracking-wide text-muted-foreground">Orders</p><p className="mt-0.5 font-mono text-sm font-semibold">{r.orders}</p></div>
+              <div><p className="text-[9px] uppercase tracking-wide text-muted-foreground">Revenue</p><p className="mt-0.5 font-mono text-xs font-semibold">{formatGHS(Number(r.revenue))}</p></div>
+              <div><p className="text-[9px] uppercase tracking-wide text-muted-foreground">Profit</p><p className="mt-0.5 font-mono text-xs font-semibold text-success">{formatGHS(Number(r.profit))}</p></div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="hidden overflow-x-auto md:block">
+        <Table>
+          <TableHeader><TableRow><TableHead>Store</TableHead><TableHead>Owner</TableHead><TableHead>Status</TableHead><TableHead>Orders</TableHead><TableHead>Revenue</TableHead><TableHead>Profit</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {rows.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-sm text-muted-foreground py-8">No store sales in this period.</TableCell></TableRow>}
+            {rows.map((r: any) => (
+              <TableRow key={r.store_id}>
+                <TableCell>
+                  <a href={`/store/${r.slug}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline inline-flex items-center gap-1">{r.name}<ExternalLink className="w-3 h-3" /></a>
+                </TableCell>
+                <TableCell className="text-xs">{r.owner_name || '—'}</TableCell>
+                <TableCell><StatusBadge status={r.status} /></TableCell>
+                <TableCell>{r.orders}</TableCell>
+                <TableCell>{formatGHS(Number(r.revenue))}</TableCell>
+                <TableCell className="text-primary font-semibold">{formatGHS(Number(r.profit))}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </Card>
   );
 }
@@ -191,6 +274,9 @@ function StoresList() {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [storeToApprove, setStoreToApprove] = useState<any | null>(null);
   const [approveLoading, setApproveLoading] = useState(false);
+  const [storeToSuspend, setStoreToSuspend] = useState<any | null>(null);
+  const [suspendReason, setSuspendReason] = useState('');
+  const [suspendLoading, setSuspendLoading] = useState(false);
 
   const load = useCallback(async (show = true) => {
     if (show) setLoading(true);
@@ -215,19 +301,35 @@ function StoresList() {
 
   const toggleStatus = async (s: any, e: React.MouseEvent) => {
     e.stopPropagation();
-    const newStatus = s.status === 'active' ? 'suspended' : 'active';
-    let reason = '';
-    if (newStatus === 'suspended') {
-      reason = (prompt('Reason for suspension (sent to the store owner via SMS, optional):') || '').trim();
+    if (s.status === 'active') {
+      setSuspendReason('');
+      setStoreToSuspend(s);
+      return;
     }
-    const { error } = await supabase.rpc('admin_set_store_status' as any, { p_store_id: s.store_id, p_status: newStatus });
+    const { error } = await supabase.rpc('admin_set_store_status' as any, { p_store_id: s.store_id, p_status: 'active' });
     if (error) { toast({ title: 'Failed', description: error.message, variant: 'destructive' }); return; }
-    if (newStatus === 'suspended') {
-      supabase.functions.invoke('store-owner-notify', {
-        body: { event: 'store_suspended', store_id: s.store_id, reason },
-      }).catch(() => {});
+    toast({ title: 'Store active' });
+    load(false);
+  };
+
+  const doSuspendStore = async () => {
+    if (!storeToSuspend) return;
+    setSuspendLoading(true);
+    const reason = suspendReason.trim();
+    const { error } = await supabase.rpc('admin_set_store_status' as any, {
+      p_store_id: storeToSuspend.store_id,
+      p_status: 'suspended',
+    });
+    setSuspendLoading(false);
+    if (error) {
+      toast({ title: 'Failed', description: error.message, variant: 'destructive' });
+      return;
     }
-    toast({ title: `Store ${newStatus}` });
+    supabase.functions.invoke('store-owner-notify', {
+      body: { event: 'store_suspended', store_id: storeToSuspend.store_id, reason },
+    }).catch(() => {});
+    toast({ title: 'Store suspended' });
+    setStoreToSuspend(null);
     load(false);
   };
 
@@ -311,6 +413,15 @@ function StoresList() {
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const statusFilters = [
+    { value: 'all', label: 'All' },
+    { value: 'active', label: 'Active' },
+    { value: 'pending', label: 'Pending' },
+    { value: 'suspended', label: 'Suspended' },
+  ].map(filter => ({
+    ...filter,
+    count: filter.value === 'all' ? rows.length : rows.filter(row => row.status === filter.value).length,
+  }));
 
   const SortHeader = ({ k, children, align }: { k: SortKey; children: React.ReactNode; align?: 'right' }) => (
     <TableHead className={align === 'right' ? 'text-right' : ''}>
@@ -330,7 +441,8 @@ function StoresList() {
 
   return (
     <Card className="mt-4 overflow-hidden">
-      <div className="p-4 border-b border-border/50 flex flex-wrap gap-2 items-center">
+      <div className="space-y-3 border-b border-border/50 p-4">
+        <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[220px] max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
@@ -340,24 +452,31 @@ function StoresList() {
             className="pl-9"
           />
         </div>
-        <select
-          value={statusFilter}
-          onChange={e => setStatusFilter(e.target.value)}
-          className="h-10 rounded-lg border border-input bg-background px-3 text-sm"
-        >
-          <option value="all">All statuses</option>
-          <option value="active">Active</option>
-          <option value="pending">Pending</option>
-          <option value="suspended">Suspended</option>
-          <option value="rejected">Rejected</option>
-        </select>
-        <span className="text-xs text-muted-foreground ml-auto tabular-nums">{filtered.length} store{filtered.length === 1 ? '' : 's'}</span>
+        <span className="ml-auto text-xs tabular-nums text-muted-foreground">{filtered.length} store{filtered.length === 1 ? '' : 's'}</span>
+        </div>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter stores by status">
+          {statusFilters.map(filter => (
+            <button
+              key={filter.value}
+              type="button"
+              aria-pressed={statusFilter === filter.value}
+              onClick={() => setStatusFilter(filter.value)}
+              className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                statusFilter === filter.value
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted/50 text-muted-foreground hover:bg-muted'
+              }`}
+            >
+              {filter.label} ({filter.count})
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Desktop table */}
       <div className="hidden md:block overflow-x-auto">
         <Table>
-          <TableHeader className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
+          <TableHeader className="sticky top-0 z-10 bg-muted/90">
             <TableRow>
               <SortHeader k="name">Store</SortHeader>
               <TableHead>Owner</TableHead>
@@ -495,9 +614,9 @@ function StoresList() {
             </div>
 
             {/* Action buttons */}
-            <div className="flex items-center gap-1.5 p-2.5 border-t border-border/50">
+            <div className="grid grid-cols-2 gap-2 border-t border-border/50 p-3">
               {s.status === 'pending' && (
-                <Button size="sm" className="flex-1 h-8 text-xs" onClick={(e) => openApproveDialog(s, e)}>
+                <Button size="sm" className="h-10 w-full text-xs" onClick={(e) => openApproveDialog(s, e)}>
                   <Check className="w-3.5 h-3.5 mr-1" />Approve
                 </Button>
               )}
@@ -505,7 +624,7 @@ function StoresList() {
                 <Button
                   size="sm"
                   variant={s.status === 'active' ? 'outline' : 'default'}
-                  className="flex-1 h-8 text-xs"
+                  className="h-10 w-full text-xs"
                   onClick={(e) => toggleStatus(s, e)}
                 >
                   {s.status === 'active' ? (
@@ -517,19 +636,19 @@ function StoresList() {
               )}
               <Button
                 size="sm"
-                variant="ghost"
-                className="h-8 text-xs px-3"
+                variant="outline"
+                className="h-10 w-full text-xs"
                 onClick={(e) => { e.stopPropagation(); navigate(`/admin/stores/${s.store_id}`); }}
               >
                 View
               </Button>
               <Button
                 size="sm"
-                variant="ghost"
-                className="h-8 px-2.5 text-destructive hover:text-destructive"
+                variant="destructive"
+                className="h-10 w-full text-xs"
                 onClick={(e) => openDeleteDialog(s, e)}
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 className="mr-1 h-3.5 w-3.5" />Delete
               </Button>
             </div>
           </div>
@@ -582,6 +701,33 @@ function StoresList() {
         loading={approveLoading}
         onConfirm={doApproveStore}
       />
+      <ConfirmDialog
+        open={!!storeToSuspend}
+        onOpenChange={(open) => {
+          if (!open) {
+            setStoreToSuspend(null);
+            setSuspendReason('');
+          }
+        }}
+        title={`Suspend store "${storeToSuspend?.name || ''}"?`}
+        description="The store will be hidden from customers. You may optionally include a reason to send to its owner by SMS."
+        confirmLabel="Suspend Store"
+        cancelLabel="Cancel"
+        destructive
+        loading={suspendLoading}
+        onConfirm={doSuspendStore}
+      >
+        <div className="mt-3 space-y-1.5">
+          <label className="block text-xs font-medium text-muted-foreground" htmlFor="store-suspension-reason">Reason (optional)</label>
+          <Textarea
+            id="store-suspension-reason"
+            value={suspendReason}
+            onChange={event => setSuspendReason(event.target.value)}
+            placeholder="Add a brief reason for the owner..."
+            className="min-h-[80px] text-sm"
+          />
+        </div>
+      </ConfirmDialog>
     </Card>
   );
 }
@@ -591,7 +737,12 @@ function WithdrawalsList() {
   const { toast } = useToast();
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [ref, setRef] = useState<Record<string, string>>({});
+  const [withdrawalToComplete, setWithdrawalToComplete] = useState<any | null>(null);
+  const [paystackReference, setPaystackReference] = useState('');
+  const [completing, setCompleting] = useState(false);
+  const [withdrawalToReject, setWithdrawalToReject] = useState<any | null>(null);
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [rejecting, setRejecting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -614,25 +765,42 @@ function WithdrawalsList() {
     return () => { if (t) clearTimeout(t); supabase.removeChannel(channel); };
   }, [load]);
 
-  const complete = async (id: string) => {
-    const { error } = await supabase.rpc('admin_complete_store_withdrawal' as any, { p_id: id, p_paystack_reference: ref[id] || '' });
+  const complete = async () => {
+    if (!withdrawalToComplete) return;
+    setCompleting(true);
+    const { error } = await supabase.rpc('admin_complete_store_withdrawal' as any, {
+      p_id: withdrawalToComplete.id,
+      p_paystack_reference: paystackReference.trim(),
+    });
+    setCompleting(false);
     if (error) toast({ title: 'Failed', description: error.message, variant: 'destructive' });
     else {
       supabase.functions.invoke('store-owner-notify', {
-        body: { event: 'store_withdrawal_paid', withdrawal_id: id },
+        body: { event: 'store_withdrawal_paid', withdrawal_id: withdrawalToComplete.id },
       }).catch(() => {});
-      toast({ title: 'Marked as paid' }); load();
+      toast({ title: 'Marked as paid' });
+      setWithdrawalToComplete(null);
+      setPaystackReference('');
+      load();
     }
   };
-  const reject = async (id: string) => {
-    const reason = (prompt('Reason for rejection (sent to owner via SMS):') || '').trim();
-    const { error } = await supabase.rpc('admin_reject_store_withdrawal' as any, { p_id: id, p_reason: reason });
+  const reject = async () => {
+    if (!withdrawalToReject) return;
+    setRejecting(true);
+    const reason = rejectionReason.trim();
+    const { error } = await supabase.rpc('admin_reject_store_withdrawal' as any, {
+      p_id: withdrawalToReject.id,
+      p_reason: reason,
+    });
+    setRejecting(false);
     if (error) toast({ title: 'Failed', description: error.message, variant: 'destructive' });
     else {
       supabase.functions.invoke('store-owner-notify', {
-        body: { event: 'store_withdrawal_rejected', withdrawal_id: id, reason },
+        body: { event: 'store_withdrawal_rejected', withdrawal_id: withdrawalToReject.id, reason },
       }).catch(() => {});
       toast({ title: 'Rejected and refunded' });
+      setWithdrawalToReject(null);
+      setRejectionReason('');
       load();
     }
   };
@@ -640,35 +808,144 @@ function WithdrawalsList() {
 
   if (loading) return <Card className="p-8 text-center mt-4"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></Card>;
   return (
-    <Card className="p-4 mt-4">
-      <Table>
-        <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Owner</TableHead><TableHead>Amount</TableHead><TableHead>MoMo</TableHead><TableHead>Status</TableHead><TableHead>Paystack Ref</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
-        <TableBody>
-          {items.map(w => (
-            <TableRow key={w.id}>
-              <TableCell className="text-xs">{new Date(w.created_at).toLocaleString()}</TableCell>
-              <TableCell className="text-xs">{w.customers?.full_name}<br /><span className="text-muted-foreground">{w.customers?.email}</span></TableCell>
-              <TableCell className="font-semibold">{formatGHS(Number(w.amount))}</TableCell>
-              <TableCell className="text-xs">{w.momo_number}<br /><span className="text-muted-foreground">{w.momo_name}</span></TableCell>
-              <TableCell><StatusBadge status={w.status} /></TableCell>
-              <TableCell>
-                {w.status === 'pending' ? (
-                  <Input placeholder="ref" value={ref[w.id] || ''} onChange={e => setRef({ ...ref, [w.id]: e.target.value })} className="w-32 text-xs" />
-                ) : <span className="text-xs">{w.paystack_reference || '—'}</span>}
-              </TableCell>
-              <TableCell>
-                {w.status === 'pending' && (
-                  <div className="flex gap-1">
-                    <Button size="sm" variant="default" onClick={() => complete(w.id)}><Check className="w-3.5 h-3.5" /></Button>
-                    <Button size="sm" variant="destructive" onClick={() => reject(w.id)}><X className="w-3.5 h-3.5" /></Button>
-                  </div>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
-          {items.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-sm text-muted-foreground py-8">No withdrawals.</TableCell></TableRow>}
-        </TableBody>
-      </Table>
+    <Card className="mt-4 overflow-hidden">
+      <div className="space-y-3 p-3 md:hidden">
+        {items.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">No withdrawals.</p>}
+        {items.map(w => (
+          <div key={w.id} className="space-y-3 rounded-2xl border border-border/60 bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs text-muted-foreground">{format(new Date(w.created_at), 'MMM d, yyyy · h:mm a')}</p>
+                <p className="mt-1 text-lg font-bold tabular-nums">{formatGHS(Number(w.amount))}</p>
+              </div>
+              <StatusBadge status={w.status} />
+            </div>
+            <div className="grid gap-2 border-t border-border/50 pt-3 text-xs sm:grid-cols-2">
+              <div className="min-w-0">
+                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Owner</p>
+                <p className="truncate font-medium">{w.customers?.full_name || '—'}</p>
+                <p className="truncate text-muted-foreground">{w.customers?.email || '—'}</p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Mobile Money</p>
+                <p className="font-medium">{w.momo_number || '—'}</p>
+                <p className="text-muted-foreground">{w.momo_name || '—'}</p>
+              </div>
+            </div>
+            {w.status === 'pending' && (
+              <div className="grid grid-cols-2 gap-2">
+                <Button className="w-full" onClick={() => {
+                  setPaystackReference('');
+                  setWithdrawalToComplete(w);
+                }}>
+                  <Check className="mr-2 h-4 w-4" />Mark Paid
+                </Button>
+                <Button variant="destructive" className="w-full" onClick={() => {
+                  setRejectionReason('');
+                  setWithdrawalToReject(w);
+                }}>
+                  <X className="mr-2 h-4 w-4" />Reject
+                </Button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <div className="hidden overflow-x-auto md:block">
+        <Table>
+          <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Owner</TableHead><TableHead>Amount</TableHead><TableHead>MoMo</TableHead><TableHead>Status</TableHead><TableHead>Paystack Ref</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {items.map(w => (
+              <TableRow key={w.id}>
+                <TableCell className="text-xs">{format(new Date(w.created_at), 'MMM d, yyyy · h:mm a')}</TableCell>
+                <TableCell className="text-xs">{w.customers?.full_name}<br /><span className="text-muted-foreground">{w.customers?.email}</span></TableCell>
+                <TableCell className="font-semibold">{formatGHS(Number(w.amount))}</TableCell>
+                <TableCell className="text-xs">{w.momo_number}<br /><span className="text-muted-foreground">{w.momo_name}</span></TableCell>
+                <TableCell><StatusBadge status={w.status} /></TableCell>
+                <TableCell className="text-xs font-mono">{w.paystack_reference || '—'}</TableCell>
+                <TableCell>
+                  {w.status === 'pending' && (
+                    <div className="flex gap-1">
+                      <Button size="sm" onClick={() => {
+                        setPaystackReference('');
+                        setWithdrawalToComplete(w);
+                      }}>
+                        <Check className="mr-1 h-3.5 w-3.5" />Complete / Mark Paid
+                      </Button>
+                      <Button size="sm" variant="destructive" onClick={() => {
+                        setRejectionReason('');
+                        setWithdrawalToReject(w);
+                      }}>
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+            {items.length === 0 && <TableRow><TableCell colSpan={7} className="py-8 text-center text-sm text-muted-foreground">No withdrawals.</TableCell></TableRow>}
+          </TableBody>
+        </Table>
+      </div>
+
+      <Dialog open={!!withdrawalToComplete} onOpenChange={open => {
+        if (!open && !completing) {
+          setWithdrawalToComplete(null);
+          setPaystackReference('');
+        }
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Mark withdrawal as paid</DialogTitle>
+            <DialogDescription>Confirm that this withdrawal has been paid to the owner.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="store-withdrawal-paystack-reference">Paystack reference (optional)</Label>
+            <Input
+              id="store-withdrawal-paystack-reference"
+              value={paystackReference}
+              onChange={event => setPaystackReference(event.target.value)}
+              placeholder="Enter the transfer reference"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setWithdrawalToComplete(null)} disabled={completing}>Cancel</Button>
+            <Button onClick={complete} disabled={completing}>
+              {completing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Confirm Payment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!withdrawalToReject}
+        onOpenChange={open => {
+          if (!open && !rejecting) {
+            setWithdrawalToReject(null);
+            setRejectionReason('');
+          }
+        }}
+        title="Reject withdrawal request?"
+        description="The withdrawal will be rejected and refunded. You may include a reason to send to the owner by SMS."
+        confirmLabel="Reject Withdrawal"
+        cancelLabel="Cancel"
+        destructive
+        loading={rejecting}
+        onConfirm={reject}
+      >
+        <div className="mt-3 space-y-1.5">
+          <Label htmlFor="store-withdrawal-rejection-reason">Reason (optional)</Label>
+          <Textarea
+            id="store-withdrawal-rejection-reason"
+            value={rejectionReason}
+            onChange={event => setRejectionReason(event.target.value)}
+            placeholder="Add a brief reason for the owner..."
+            className="min-h-[80px] text-sm"
+          />
+        </div>
+      </ConfirmDialog>
     </Card>
   );
 }

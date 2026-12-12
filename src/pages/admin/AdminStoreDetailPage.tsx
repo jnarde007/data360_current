@@ -91,7 +91,7 @@ export default function AdminStoreDetailPage() {
         {/* Hero / Profile */}
         <Card className="p-5 sm:p-6 overflow-hidden relative">
           <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent pointer-events-none" />
-          <div className="relative flex flex-col sm:flex-row gap-5 items-start">
+          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-start">
             <div className="flex-shrink-0">
               {s.logo_url ? (
                 <img src={s.logo_url} alt={s.name} className="w-20 h-20 rounded-2xl object-cover border-2 border-border/50 shadow-sm" />
@@ -109,7 +109,7 @@ export default function AdminStoreDetailPage() {
               {s.description && (
                 <p className="text-sm text-muted-foreground mt-1.5 line-clamp-2">{s.description}</p>
               )}
-              <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-3 text-xs text-muted-foreground">
+              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
                 <a href={`/store/${s.slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
                   /store/{s.slug} <ExternalLink className="w-3 h-3" />
                 </a>
@@ -118,27 +118,39 @@ export default function AdminStoreDetailPage() {
                   <span className="inline-flex items-center gap-1"><RefreshCw className="w-3 h-3" />Last activity {format(new Date(m.last_activity_at), 'MMM d, yyyy · h:mm a')}</span>
                 )}
               </div>
+              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 border-t border-border/50 pt-3 text-xs">
+                <a href={o.email ? `mailto:${o.email}` : undefined} className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground hover:text-primary">
+                  <Mail className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{o.email || 'Owner email unavailable'}</span>
+                </a>
+                <a href={o.phone ? `tel:${o.phone}` : undefined} className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-primary">
+                  <Phone className="h-3.5 w-3.5 shrink-0" />
+                  <span>{o.phone || 'Owner phone unavailable'}</span>
+                </a>
+              </div>
             </div>
-            <div className="flex flex-col gap-1 text-right">
-              <span className="text-[11px] uppercase tracking-wider text-muted-foreground">Wallet (Available)</span>
-              <span className="text-2xl font-bold text-success tabular-nums">{formatGHS(Number(w.available_balance || 0))}</span>
-              <span className="text-[11px] text-muted-foreground">Pending {formatGHS(Number(w.pending_balance || 0))}</span>
+            <div className="shrink-0 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 px-4 py-3 sm:min-w-[180px]">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Available Wallet</span>
+              <span className="mt-1 inline-flex rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xl font-bold tabular-nums text-success">
+                {formatGHS(Number(w.available_balance || 0))}
+              </span>
+              <span className="mt-1 block text-[11px] text-muted-foreground">Pending {formatGHS(Number(w.pending_balance || 0))}</span>
             </div>
           </div>
         </Card>
 
         {/* KPI Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Kpi icon={TrendingUp} label="Total Revenue" value={formatGHS(Number(m.total_revenue || 0))} tone="primary" />
-          <Kpi icon={ShoppingCart} label="Total Orders" value={String(m.total_orders || 0)} tone="info" />
-          <Kpi icon={CheckCircle2} label="Successful" value={String(m.successful_orders || 0)} tone="success" />
-          <Kpi icon={XCircle} label="Failed / Refunded" value={String(m.failed_orders || 0)} tone="danger" />
-          <Kpi icon={TrendingUp} label="Avg Order Value" value={formatGHS(Number(m.avg_order_value || 0))} tone="purple" />
+          <Kpi icon={ShoppingCart} label="Delivered Orders" value={`${m.successful_orders || 0} / ${m.total_orders || 0}`} tone="info" />
           <Kpi icon={Wallet} label="Available Balance" value={formatGHS(Number(w.available_balance || 0))} tone="success" />
-          <Kpi icon={Wallet} label="Pending Settlement" value={formatGHS(Number(w.pending_balance || 0))} tone="warning" />
-          <Kpi icon={ArrowDownCircle} label="Refund Amount" value={formatGHS(Number(m.refund_amount || 0))} tone="danger" />
-          <Kpi icon={Package} label="Total Products" value={String(m.total_products || 0)} tone="info" />
-          <Kpi icon={ArrowUpCircle} label="Pending Withdrawals" value={formatGHS(Number(wd.pending_amount || 0))} tone="warning" subtitle={`${wd.pending_count || 0} request${(wd.pending_count || 0) === 1 ? '' : 's'}`} />
+          <Kpi icon={Wallet} label="In-Flight Settlement" value={formatGHS(Number(w.pending_balance || 0))} tone="warning" />
+        </div>
+        <div className="grid grid-cols-2 gap-3 rounded-2xl border border-border/60 bg-card/60 p-3 lg:grid-cols-4">
+          <CompactMetric label="Avg Order Value" value={formatGHS(Number(m.avg_order_value || 0))} />
+          <CompactMetric label="Refund Amount" value={formatGHS(Number(m.refund_amount || 0))} />
+          <CompactMetric label="Total Products" value={String(m.total_products || 0)} />
+          <CompactMetric label="Pending Withdrawals" value={formatGHS(Number(wd.pending_amount || 0))} subtitle={`${wd.pending_count || 0} request${Number(wd.pending_count || 0) === 1 ? '' : 's'}`} />
         </div>
 
         {/* Owner Info */}
@@ -217,6 +229,16 @@ function Kpi({ icon: Icon, label, value, tone, subtitle }: { icon: any; label: s
       <p className="text-lg font-bold tabular-nums leading-tight">{value}</p>
       {subtitle && <p className="text-[10px] text-muted-foreground mt-1">{subtitle}</p>}
     </Card>
+  );
+}
+
+function CompactMetric({ label, value, subtitle }: { label: string; value: string; subtitle?: string }) {
+  return (
+    <div className="min-w-0 px-1 py-1">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className="mt-1 truncate text-sm font-semibold tabular-nums">{value}</p>
+      {subtitle && <p className="mt-0.5 text-[10px] text-muted-foreground">{subtitle}</p>}
+    </div>
   );
 }
 
@@ -326,9 +348,43 @@ function TransactionsTab({ storeId }: { storeId: string }) {
         </Button>
         <span className="text-xs text-muted-foreground ml-auto tabular-nums">{filtered.length} transaction{filtered.length === 1 ? '' : 's'}</span>
       </div>
-      <div className="overflow-x-auto">
+      <div className="space-y-3 md:hidden">
+        {pageRows.length === 0 && (
+          <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">No transactions match these filters.</div>
+        )}
+        {pageRows.map(r => {
+          const o = r.orders;
+          return (
+            <div key={r.id} className="rounded-2xl border border-border/60 bg-card p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate font-mono text-sm font-semibold">{o?.short_id || `#${String(r.id).slice(0, 8)}`}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{format(new Date(r.created_at), 'MMM d, yyyy · h:mm a')}</p>
+                </div>
+                <StatusBadge status={r.status} />
+              </div>
+              <div className="mt-3 border-t border-border/50 pt-3">
+                <p className="truncate text-sm font-medium">{o?.customers?.full_name || 'Guest'}</p>
+                <p className="text-xs text-muted-foreground">{r.buyer_phone || 'No phone provided'}</p>
+                <p className="mt-1 text-xs capitalize text-muted-foreground">{r.kind === 'checker' ? 'Result checker' : 'Data bundle'}</p>
+              </div>
+              <div className="mt-3 flex items-end justify-between gap-3 border-t border-border/50 pt-3">
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Paid</p>
+                  <p className="text-sm font-semibold tabular-nums">{formatGHS(Number(r.amount_paid || 0))}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[11px] text-muted-foreground">Store earnings</p>
+                  <p className="text-sm font-bold tabular-nums text-success">+{formatGHS(Number(r.profit || 0))}</p>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="hidden overflow-x-auto md:block">
         <Table>
-          <TableHeader className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
+          <TableHeader className="sticky top-0 z-10 bg-muted/90">
             <TableRow>
               <TableHead>Date</TableHead>
               <TableHead>Order</TableHead>
@@ -480,9 +536,36 @@ function LedgerTab({ storeId, ownerId, wallet }: { storeId: string; ownerId: str
         </Button>
         <span className="text-xs text-muted-foreground">Bank-statement view · newest first</span>
       </div>
-      <div className="overflow-x-auto">
+      <div className="space-y-3 md:hidden">
+        {pageRows.length === 0 && (
+          <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">No ledger entries yet.</div>
+        )}
+        {pageRows.map((e, i) => (
+          <div key={`${e.reference}-${i}`} className="rounded-2xl border border-border/60 bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">{e.kind === 'credit' ? 'Credit' : 'Debit'}{e.pending && <span className="ml-2 text-xs font-medium text-amber">Pending</span>}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{format(new Date(e.date), 'MMM d, yyyy · h:mm a')}</p>
+              </div>
+              <span className="shrink-0 font-mono text-xs text-muted-foreground">{e.reference}</span>
+            </div>
+            <p className="mt-3 text-sm">{e.description}</p>
+            <div className="mt-3 flex items-end justify-between border-t border-border/50 pt-3">
+              <div>
+                <p className="text-[11px] text-muted-foreground">{e.kind === 'credit' ? 'Credit' : 'Debit'}</p>
+                <p className={`text-sm font-bold tabular-nums ${e.kind === 'credit' ? 'text-success' : 'text-destructive'}`}>{e.kind === 'credit' ? '+' : '−'}{formatGHS(Number(e.amount || 0))}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-[11px] text-muted-foreground">Balance</p>
+                <p className="text-sm font-semibold tabular-nums">{formatGHS(Number(e.running || 0))}</p>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="hidden overflow-x-auto md:block">
         <Table>
-          <TableHeader className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
+          <TableHeader className="sticky top-0 z-10 bg-muted/90">
             <TableRow>
               <TableHead>Date</TableHead>
               <TableHead>Description</TableHead>
@@ -662,9 +745,41 @@ function WithdrawalsTab({ ownerId }: { ownerId: string }) {
           <Download className="w-4 h-4 mr-2" />Export
         </Button>
       </div>
-      <div className="overflow-x-auto">
+      <div className="space-y-3 md:hidden">
+        {items.length === 0 && (
+          <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">No payouts.</div>
+        )}
+        {items.map(w => (
+          <div key={`${w.kind}-${w.id}`} className="rounded-2xl border border-border/60 bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate font-mono text-sm font-semibold">{w.short_id || w.id.slice(0, 8).toUpperCase()}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{format(new Date(w.created_at), 'MMM d, yyyy · h:mm a')} · {w.kind === 'payout' ? 'Paystack' : 'Legacy'}</p>
+              </div>
+              <StatusBadge status={w.status} />
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-3 border-t border-border/50 pt-3">
+              <div>
+                <p className="text-[11px] text-muted-foreground">Amount</p>
+                <p className="text-lg font-bold tabular-nums">{formatGHS(Number(w.amount || 0))}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-sm font-medium">{w.momo_name || 'MoMo account'}</p>
+                <p className="text-xs text-muted-foreground">{w.momo_number || 'No number'}{w.network ? ` · ${w.network}` : ''}</p>
+              </div>
+            </div>
+            {(w.paystack_reference || w.failure_reason || w.admin_notes) && (
+              <div className="mt-3 space-y-1 border-t border-border/50 pt-3 text-xs">
+                {w.paystack_reference && <p className="break-all text-muted-foreground">Reference: <span className="font-mono text-foreground">{w.paystack_reference}</span></p>}
+                {(w.failure_reason || w.admin_notes) && <p className="text-muted-foreground">{w.failure_reason || w.admin_notes}</p>}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="hidden overflow-x-auto md:block">
         <Table>
-          <TableHeader className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
+          <TableHeader className="sticky top-0 z-10 bg-muted/90">
             <TableRow>
               <TableHead>Date</TableHead>
               <TableHead>ID / Source</TableHead>
