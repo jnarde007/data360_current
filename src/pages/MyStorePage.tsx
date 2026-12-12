@@ -13,7 +13,7 @@ import { Progress } from '@/components/ui/progress';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { formatGHS } from '@/lib/utils';
-import { Store, Menu, ArrowLeft, Plus, Copy, ExternalLink, TrendingUp, ShoppingBag, Wallet, Users, Loader2, Eye, ArrowDownToLine, Upload, MousePointerClick, ShoppingCart, CheckCircle2, Clock, AlertTriangle, XCircle, PauseCircle, Download, GraduationCap, type LucideIcon } from 'lucide-react';
+import { Store, Menu, ArrowLeft, Plus, Copy, ExternalLink, TrendingUp, ShoppingBag, Wallet, Users, Loader2, Eye, ArrowDownToLine, Upload, MousePointerClick, ShoppingCart, CheckCircle2, Clock, AlertTriangle, XCircle, PauseCircle, Download, GraduationCap, Phone, type LucideIcon } from 'lucide-react';
 import { StoreOnboardingTour } from '@/components/store/StoreOnboardingTour';
 import { exportRowsToCSV, csvTimestamp } from '@/lib/csv-export';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -1413,11 +1413,23 @@ function StoreOrdersTab({ storeId }: { storeId: string }) {
 
   if (loading) return <Card className="p-8 text-center mt-4"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></Card>;
 
+  const productLabel = (o: any) => o.kind === 'checker'
+    ? (o.checker_products?.name || 'Results Checker')
+    : `${o.price_items?.network || ''} ${o.price_items?.size || ''}`.trim() || o.orders?.short_id || 'Data Bundle';
+
+  const formatOrderTimestamp = (value: string) => {
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return '—';
+    const datePart = date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const timePart = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    return `${datePart} · ${timePart}`;
+  };
+
   const handleExport = () => {
     const rows = orders.map((o: any) => ({
       date: new Date(o.created_at).toISOString(),
       order_id: o.orders?.short_id || '',
-      product: o.kind === 'checker' ? (o.checker_products?.name || 'Checker') : `${o.price_items?.network || ''} ${o.price_items?.size || ''}`.trim(),
+      product: productLabel(o),
       buyer_phone: o.buyer_phone || '',
       amount_paid: Number(o.amount_paid || 0).toFixed(2),
       profit: Number(o.profit || 0).toFixed(2),
@@ -1435,29 +1447,77 @@ function StoreOrdersTab({ storeId }: { storeId: string }) {
   };
 
   return (
-    <Card className="p-4 mt-4">
+    <Card className="p-3 sm:p-4 mt-4">
       <div className="flex items-center justify-between mb-3">
-        <h4 className="text-sm font-semibold">Orders</h4>
+        <h4 className="text-sm font-semibold">Orders ({orders.length})</h4>
         <Button size="sm" variant="outline" onClick={handleExport} disabled={!orders.length}>
           <Download className="w-4 h-4 mr-2" />Export CSV
         </Button>
       </div>
-      <Table>
-        <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Product</TableHead><TableHead>Buyer</TableHead><TableHead>Paid</TableHead><TableHead>Profit</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
-        <TableBody>
-          {orders.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-sm text-muted-foreground py-8">No orders yet.</TableCell></TableRow>}
-          {orders.map((o: any) => (
-            <TableRow key={o.id}>
-              <TableCell className="text-xs">{new Date(o.created_at).toLocaleString()}</TableCell>
-              <TableCell className="text-xs">{o.kind === 'checker' ? (o.checker_products?.name || 'Checker') : `${o.price_items?.network || ''} ${o.price_items?.size || ''}`}</TableCell>
-              <TableCell className="text-xs">{o.buyer_phone}</TableCell>
-              <TableCell>{formatGHS(Number(o.amount_paid))}</TableCell>
-              <TableCell className="text-primary">{formatGHS(Number(o.profit))}</TableCell>
-              <TableCell><StatusBadge status={o.status} /></TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      {orders.length === 0 ? (
+        <div className="py-10 text-center text-sm text-muted-foreground">No orders yet.</div>
+      ) : (
+        <>
+          <div className="space-y-2 md:hidden">
+            {orders.map((o: any) => {
+              const profit = Number(o.profit || 0);
+              return (
+                <article key={o.id} className="rounded-xl border bg-background p-3.5 shadow-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 flex-1 truncate text-sm font-semibold" title={productLabel(o)}>
+                      {productLabel(o)}
+                    </p>
+                    <div className="shrink-0"><StatusBadge status={o.status} /></div>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+                    <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                      <Phone className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{o.buyer_phone || 'Buyer phone unavailable'}</span>
+                    </span>
+                    <span className="shrink-0 whitespace-nowrap text-muted-foreground">
+                      {formatOrderTimestamp(o.created_at)}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5">
+                    <span className="text-xs text-muted-foreground">
+                      Paid <span className="font-semibold text-foreground">{formatGHS(Number(o.amount_paid || 0))}</span>
+                    </span>
+                    <span className={`font-mono text-xs font-semibold ${profit < 0 ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                      {profit >= 0 ? '+' : '−'}{formatGHS(Math.abs(profit))} profit
+                    </span>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          <div className="hidden overflow-x-auto md:block">
+            <Table className="min-w-[720px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="whitespace-nowrap px-4">Date</TableHead>
+                  <TableHead className="px-4">Product</TableHead>
+                  <TableHead className="px-4">Buyer</TableHead>
+                  <TableHead className="whitespace-nowrap px-4">Paid</TableHead>
+                  <TableHead className="whitespace-nowrap px-4">Profit</TableHead>
+                  <TableHead className="px-4">Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {orders.map((o: any) => (
+                  <TableRow key={o.id}>
+                    <TableCell className="whitespace-nowrap px-4 text-xs">{formatOrderTimestamp(o.created_at)}</TableCell>
+                    <TableCell className="px-4 text-xs">{productLabel(o)}</TableCell>
+                    <TableCell className="whitespace-nowrap px-4 text-xs">{o.buyer_phone || '—'}</TableCell>
+                    <TableCell className="whitespace-nowrap px-4">{formatGHS(Number(o.amount_paid || 0))}</TableCell>
+                    <TableCell className="whitespace-nowrap px-4 text-emerald-600 dark:text-emerald-400">{formatGHS(Number(o.profit || 0))}</TableCell>
+                    <TableCell className="px-4"><StatusBadge status={o.status} /></TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </>
+      )}
     </Card>
   );
 }
@@ -1800,61 +1860,43 @@ function StoreFinancialOverviewCards({ wallet, onWithdraw }: { wallet: WalletRow
   const withdrawn = Number(wallet?.withdrawn_balance || 0);
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <div className="relative overflow-hidden rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.04] p-4 transition-all hover:shadow-sm dark:bg-emerald-500/[0.08] sm:p-5">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 sm:text-[11px]">Available Profit</span>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            Ready
-          </span>
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.04] p-4 transition-shadow hover:shadow-sm dark:bg-emerald-500/[0.08] sm:p-5">
+        <div className="min-w-0">
+          <div className="mb-1.5 flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 sm:text-[11px]">Available Profit</span>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              Ready
+            </span>
+          </div>
+          <p className="truncate font-mono text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400 sm:text-3xl">{formatGHS(available)}</p>
         </div>
-        <p className="font-mono text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400 sm:text-3xl">{formatGHS(available)}</p>
-        <div className="mt-3 flex items-center justify-between gap-2">
-          <p className="hidden text-[11px] text-muted-foreground sm:block">Withdrawable instantly to main wallet or Mobile Money.</p>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={onWithdraw}
-            className="h-8 shrink-0 border-emerald-500/30 px-2.5 text-xs text-emerald-700 hover:bg-emerald-500/10 hover:text-emerald-700 dark:text-emerald-300 dark:hover:text-emerald-300"
-          >
-            <ArrowDownToLine className="mr-1 h-3.5 w-3.5" />
-            Withdraw
-          </Button>
-        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={onWithdraw}
+          className="h-9 shrink-0 border-emerald-500/30 px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/10 hover:text-emerald-700 dark:text-emerald-300 dark:hover:text-emerald-300"
+        >
+          <ArrowDownToLine className="mr-1 h-3.5 w-3.5" />
+          Withdraw
+        </Button>
       </div>
 
-      <div className="rounded-2xl border border-border/60 bg-card/75 p-4 backdrop-blur-sm transition-all hover:border-border hover:shadow-sm sm:p-5">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground sm:text-[11px]">Pending Settlement</span>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-            In flight
-          </span>
-        </div>
-        <p className="font-mono text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{formatGHS(pending)}</p>
-        <p className="mt-1 hidden text-[11px] text-muted-foreground sm:block">Profit from active orders; automatically settles upon delivery.</p>
-      </div>
-
-      <div className="rounded-2xl border border-border/60 bg-card/75 p-4 backdrop-blur-sm transition-all hover:border-border hover:shadow-sm sm:p-5">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground sm:text-[11px]">Locked in Review</span>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-            Review
-          </span>
-        </div>
-        <p className="font-mono text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{formatGHS(locked)}</p>
-        <p className="mt-1 hidden text-[11px] text-muted-foreground sm:block">MoMo payouts currently pending admin or Paystack processing.</p>
-      </div>
-
-      <div className="rounded-2xl border border-border/60 bg-card/75 p-4 backdrop-blur-sm transition-all hover:border-border hover:shadow-sm sm:p-5">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground sm:text-[11px]">Total Withdrawn</span>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">Lifetime</span>
-        </div>
-        <p className="font-mono text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{formatGHS(withdrawn)}</p>
-        <p className="mt-1 hidden text-[11px] text-muted-foreground sm:block">Cumulative profits successfully sent to wallet or MoMo.</p>
+      <div className="grid grid-cols-3 gap-2">
+        {[
+          { label: 'Pending', amount: pending, tone: 'text-amber-600 dark:text-amber-400' },
+          { label: 'Locked', amount: locked, tone: 'text-foreground' },
+          { label: 'Withdrawn', amount: withdrawn, tone: 'text-foreground' },
+        ].map(({ label, amount, tone }) => (
+          <div key={label} className="min-w-0 rounded-xl border border-border/60 bg-card/75 p-3 backdrop-blur-sm">
+            <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-muted-foreground sm:text-xs">{label}</p>
+            <p className={`mt-1 whitespace-nowrap font-mono text-base font-bold tabular-nums tracking-tight max-[360px]:text-sm sm:text-lg ${tone}`}>
+              <span className="mr-1 text-[10px] sm:text-xs">GH₵</span>{amount.toFixed(2)}
+            </p>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -1869,22 +1911,21 @@ function StoreFinancialTab({ storeId, wallet, withdrawals, onWithdraw }: {
   const [financeView, setFinanceView] = useState<'payouts' | 'ledger'>('payouts');
 
   return (
-    <div className="space-y-6 mt-2">
-      {/* 4 Polished Financial Metric Cards */}
+    <div className="mt-2 space-y-4">
       <StoreFinancialOverviewCards wallet={wallet} onWithdraw={onWithdraw} />
 
-      {/* Financial Records: Payouts vs Sales Ledger */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between border-b border-border/70 pb-2">
-          <div className="flex items-center gap-1.5 p-1 bg-muted/60 rounded-lg">
+        <div className="flex min-w-0 items-center gap-2 border-b border-border/70 pb-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1 rounded-lg bg-muted/60 p-1">
             <Button
               type="button"
               variant={financeView === 'payouts' ? 'secondary' : 'ghost'}
               size="sm"
               onClick={() => setFinanceView('payouts')}
-              className="text-xs font-semibold h-8 rounded-md"
+              aria-label={`Payout History (${withdrawals.length})`}
+              className="h-8 min-w-0 flex-1 whitespace-nowrap rounded-md px-2 text-[10px] font-semibold sm:text-xs"
             >
-              Payout History ({withdrawals.length})
+              <span className="truncate">Payout History ({withdrawals.length})</span>
             </Button>
             {storeId && (
               <Button
@@ -1892,9 +1933,10 @@ function StoreFinancialTab({ storeId, wallet, withdrawals, onWithdraw }: {
                 variant={financeView === 'ledger' ? 'secondary' : 'ghost'}
                 size="sm"
                 onClick={() => setFinanceView('ledger')}
-                className="text-xs font-semibold h-8 rounded-md"
+                aria-label="Store Sales Ledger"
+                className="h-8 min-w-0 flex-1 whitespace-nowrap rounded-md px-2 text-[10px] font-semibold sm:text-xs"
               >
-                Store Sales Ledger
+                <span className="truncate">Store Sales Ledger</span>
               </Button>
             )}
           </div>
@@ -1903,7 +1945,7 @@ function StoreFinancialTab({ storeId, wallet, withdrawals, onWithdraw }: {
               size="sm"
               variant="outline"
               disabled={!withdrawals.length}
-              className="text-xs h-8"
+              className="h-8 shrink-0 whitespace-nowrap px-2 text-[10px] sm:px-3 sm:text-xs"
               onClick={() => {
                 exportRowsToCSV(`store-payouts-${csvTimestamp()}.csv`, withdrawals.map(w => ({
                   date: new Date(w.created_at).toISOString(),
@@ -1930,48 +1972,81 @@ function StoreFinancialTab({ storeId, wallet, withdrawals, onWithdraw }: {
                 ]);
               }}
             >
-              <Download className="w-3.5 h-3.5 mr-1.5" />Export CSV
+              <Download className="mr-1 h-3.5 w-3.5" />Export CSV
             </Button>
           )}
         </div>
 
         {financeView === 'payouts' ? (
-          <Card className="p-4 border-border/70">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="text-[11px] uppercase tracking-wider">Date</TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider">Amount</TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider">MoMo Account</TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider">Status</TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider">Paystack Ref</TableHead>
-                  <TableHead className="text-[11px] uppercase tracking-wider">Notes</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {withdrawals.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center text-sm text-muted-foreground py-10">
-                      No payouts requested yet.
-                    </TableCell>
-                  </TableRow>
-                )}
-                {withdrawals.map(w => (
-                  <TableRow key={`${w.source}-${w.id}`}>
-                    <TableCell className="text-xs text-muted-foreground font-mono">{new Date(w.created_at).toLocaleString()}</TableCell>
-                    <TableCell className="font-semibold font-mono text-sm">{formatGHS(Number(w.amount))}</TableCell>
-                    <TableCell className="text-xs">
-                      <div className="font-medium text-foreground">{w.momo_number} {w.network && <span className="text-muted-foreground text-[10px]">({w.network})</span>}</div>
-                      <div className="text-muted-foreground text-[11px]">{w.momo_name}</div>
-                    </TableCell>
-                    <TableCell><StatusBadge status={w.status} /></TableCell>
-                    <TableCell className="text-xs font-mono text-muted-foreground">{w.paystack_reference || '—'}</TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{w.failure_reason || w.admin_notes || '—'}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Card>
+          withdrawals.length === 0 ? (
+            <Card className="border-border/70 px-4 py-10 text-center">
+              <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                <Wallet className="h-5 w-5" />
+              </div>
+              <h3 className="text-sm font-semibold">No payouts yet</h3>
+              <p className="mt-1 text-xs text-muted-foreground">Your withdrawal requests will appear here.</p>
+            </Card>
+          ) : (
+            <div className="space-y-2">
+              <div className="space-y-2 md:hidden">
+                {withdrawals.map(w => {
+                  const destination = w.momo_number
+                    ? `${w.momo_number}${w.network ? ` · ${w.network}` : ''}`
+                    : 'Wallet Transfer';
+                  const reference = w.paystack_reference || w.short_id || w.id;
+                  return (
+                    <article key={`${w.source}-${w.id}`} className="rounded-xl border border-border/70 bg-card p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <time className="min-w-0 truncate text-xs text-muted-foreground">
+                          {new Date(w.created_at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}
+                        </time>
+                        <StatusBadge status={w.status} />
+                      </div>
+                      <div className="mt-2 flex items-center justify-between gap-3">
+                        <span className="font-mono text-base font-bold tabular-nums">{formatGHS(Number(w.amount))}</span>
+                        <span className="min-w-0 truncate text-right text-xs text-muted-foreground">{destination}</span>
+                      </div>
+                      <div className="mt-1 truncate text-[11px] text-muted-foreground">
+                        Ref <span className="font-mono">{reference}</span>
+                      </div>
+                      {(w.failure_reason || w.admin_notes) && (
+                        <p className="mt-1 truncate text-[11px] text-muted-foreground">{w.failure_reason || w.admin_notes}</p>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+              <div className="hidden overflow-x-auto md:block">
+                <Table className="min-w-[820px]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="whitespace-nowrap text-[11px] uppercase tracking-wider">Date</TableHead>
+                      <TableHead className="whitespace-nowrap text-[11px] uppercase tracking-wider">Amount</TableHead>
+                      <TableHead className="text-[11px] uppercase tracking-wider">MoMo Account</TableHead>
+                      <TableHead className="text-[11px] uppercase tracking-wider">Status</TableHead>
+                      <TableHead className="text-[11px] uppercase tracking-wider">Paystack Ref</TableHead>
+                      <TableHead className="text-[11px] uppercase tracking-wider">Notes</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {withdrawals.map(w => (
+                      <TableRow key={`${w.source}-${w.id}`}>
+                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground font-mono">{new Date(w.created_at).toLocaleString()}</TableCell>
+                        <TableCell className="whitespace-nowrap font-semibold font-mono text-sm">{formatGHS(Number(w.amount))}</TableCell>
+                        <TableCell className="text-xs">
+                          <div className="font-medium text-foreground">{w.momo_number || 'Wallet Transfer'} {w.network && <span className="text-muted-foreground text-[10px]">({w.network})</span>}</div>
+                          <div className="text-muted-foreground text-[11px]">{w.momo_name}</div>
+                        </TableCell>
+                        <TableCell><StatusBadge status={w.status} /></TableCell>
+                        <TableCell className="text-xs font-mono text-muted-foreground">{w.paystack_reference || w.short_id || '—'}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{w.failure_reason || w.admin_notes || '—'}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          )
         ) : storeId ? (
           <StoreTransactionsTab storeId={storeId} />
         ) : null}
@@ -2373,7 +2448,9 @@ function StoreTransactionsTab({ storeId }: { storeId: string }) {
       kind: 'sale' as const,
       id: o.id,
       created_at: o.created_at,
-      label: o.kind === 'checker' ? (o.checker_products?.name || 'Checker') : `${o.price_items?.network || ''} ${o.price_items?.size || ''}`.trim(),
+      label: o.kind === 'checker'
+        ? (o.checker_products?.name || 'Results Checker')
+        : `${o.price_items?.network || ''} ${o.price_items?.size || ''}`.trim() || o.orders?.short_id || 'Data Bundle',
       reference: o.orders?.short_id || '—',
       counterparty: o.buyer_phone || '',
       credit: o.status === 'delivered' ? Number(o.profit || 0) : 0,
@@ -2437,45 +2514,88 @@ function StoreTransactionsTab({ storeId }: { storeId: string }) {
   if (loading) return <Card className="p-8 text-center mt-4"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></Card>;
 
   return (
-    <Card className="p-4 mt-4">
-      <div className="flex items-center justify-between mb-3">
+    <Card className="p-3 sm:p-4 mt-4">
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h4 className="text-sm font-semibold">Financial Transactions</h4>
           <p className="text-xs text-muted-foreground">Profit credits from sales and debits from withdrawal payouts.</p>
         </div>
-        <Button size="sm" variant="outline" onClick={handleExport} disabled={!rows.length}>
+        <Button size="sm" variant="outline" onClick={handleExport} disabled={!rows.length} className="shrink-0 self-start sm:self-auto">
           <Download className="w-4 h-4 mr-2" />Export CSV
         </Button>
       </div>
-      <div className="overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Date</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Description</TableHead>
-              <TableHead>Reference</TableHead>
-              <TableHead>Credit</TableHead>
-              <TableHead>Debit</TableHead>
-              <TableHead>Status</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-sm text-muted-foreground py-8">No transactions yet.</TableCell></TableRow>}
-            {rows.map(r => (
-              <TableRow key={`${r.kind}-${r.id}`}>
-                <TableCell className="text-xs whitespace-nowrap">{new Date(r.created_at).toLocaleString()}</TableCell>
-                <TableCell className="text-xs capitalize">{r.kind === 'sale' ? 'Sale' : 'Withdrawal'}</TableCell>
-                <TableCell className="text-xs">{r.label}<div className="text-[10px] text-muted-foreground">{r.counterparty}</div></TableCell>
-                <TableCell className="text-xs font-mono">{r.reference}</TableCell>
-                <TableCell className="text-success font-semibold">{r.credit > 0 ? formatGHS(r.credit) : '—'}</TableCell>
-                <TableCell className="text-destructive font-semibold">{r.debit > 0 ? formatGHS(r.debit) : '—'}</TableCell>
-                <TableCell><StatusBadge status={r.status} /></TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      {rows.length === 0 ? (
+        <div className="rounded-xl border border-dashed py-8 text-center text-sm text-muted-foreground">No transactions yet.</div>
+      ) : (
+        <>
+          <div className="space-y-2 md:hidden">
+            {rows.map(r => {
+              const amount = r.credit > 0
+                ? `+${formatGHS(r.credit)}`
+                : r.debit > 0
+                  ? `−${formatGHS(r.debit)}`
+                  : formatGHS(r.gross);
+              const amountDescription = r.credit > 0
+                ? 'Profit credit'
+                : r.debit > 0
+                  ? 'Payout debit'
+                  : 'Profit pending';
+              const counterparty = r.counterparty || (r.kind === 'withdrawal' ? 'Wallet Transfer' : 'Buyer details unavailable');
+              return (
+                <article key={`${r.kind}-${r.id}`} className="rounded-xl border border-border/70 bg-card p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <time className="min-w-0 truncate text-xs text-muted-foreground">
+                      {new Date(r.created_at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}
+                    </time>
+                    <StatusBadge status={r.status} />
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold">{r.label}</p>
+                      <p className="truncate text-xs text-muted-foreground">{counterparty}</p>
+                    </div>
+                    <span className={`shrink-0 whitespace-nowrap font-mono text-sm font-bold tabular-nums ${r.credit > 0 ? 'text-emerald-600 dark:text-emerald-400' : r.debit > 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
+                      {amount}
+                      <span className="block text-right font-sans text-[10px] font-normal text-muted-foreground">{amountDescription}</span>
+                    </span>
+                  </div>
+                  <p className="mt-1 truncate text-[11px] text-muted-foreground">
+                    Ref <span className="font-mono">{r.reference}</span>
+                  </p>
+                </article>
+              );
+            })}
+          </div>
+          <div className="hidden overflow-x-auto md:block">
+            <Table className="min-w-[820px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="whitespace-nowrap px-4">Date</TableHead>
+                  <TableHead className="px-4">Type</TableHead>
+                  <TableHead className="px-4">Description</TableHead>
+                  <TableHead className="px-4">Reference</TableHead>
+                  <TableHead className="whitespace-nowrap px-4">Credit</TableHead>
+                  <TableHead className="whitespace-nowrap px-4">Debit</TableHead>
+                  <TableHead className="px-4">Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map(r => (
+                  <TableRow key={`${r.kind}-${r.id}`}>
+                    <TableCell className="whitespace-nowrap px-4 text-xs">{new Date(r.created_at).toLocaleString()}</TableCell>
+                    <TableCell className="px-4 text-xs capitalize">{r.kind === 'sale' ? 'Sale' : 'Withdrawal'}</TableCell>
+                    <TableCell className="px-4 text-xs">{r.label}<div className="text-[10px] text-muted-foreground">{r.counterparty}</div></TableCell>
+                    <TableCell className="whitespace-nowrap px-4 text-xs font-mono">{r.reference}</TableCell>
+                    <TableCell className="whitespace-nowrap px-4 font-semibold text-emerald-600 dark:text-emerald-400">{r.credit > 0 ? formatGHS(r.credit) : '—'}</TableCell>
+                    <TableCell className="whitespace-nowrap px-4 font-semibold text-destructive">{r.debit > 0 ? formatGHS(r.debit) : '—'}</TableCell>
+                    <TableCell className="px-4"><StatusBadge status={r.status} /></TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </>
+      )}
     </Card>
   );
 }
