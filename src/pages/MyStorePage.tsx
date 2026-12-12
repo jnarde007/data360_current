@@ -13,7 +13,7 @@ import { Progress } from '@/components/ui/progress';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { formatGHS } from '@/lib/utils';
-import { Store, Menu, ArrowLeft, Plus, Copy, ExternalLink, TrendingUp, ShoppingBag, Wallet, Users, Loader2, Eye, ArrowDownToLine, Upload, MousePointerClick, ShoppingCart, CheckCircle2, Clock, AlertTriangle, XCircle, PauseCircle, Download, GraduationCap, Phone, Search, type LucideIcon } from 'lucide-react';
+import { Store, Menu, ArrowLeft, ChevronRight, Settings, Plus, Copy, ExternalLink, TrendingUp, ShoppingBag, Wallet, Users, Loader2, Eye, ArrowDownToLine, Upload, MousePointerClick, ShoppingCart, CheckCircle2, Clock, AlertTriangle, XCircle, PauseCircle, Download, GraduationCap, Phone, Search, type LucideIcon } from 'lucide-react';
 import { StoreOnboardingTour } from '@/components/store/StoreOnboardingTour';
 import { exportRowsToCSV, csvTimestamp } from '@/lib/csv-export';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -435,145 +435,170 @@ export default function MyStorePage() {
           side="right"
           className="w-full sm:max-w-md p-4 sm:p-6 h-full overflow-y-auto z-50"
         >
-          <SheetHeader className="text-left pb-3 border-b border-border/60">
+          <SheetHeader className="border-b border-border/60 pb-4 text-left">
             <div className="flex items-center gap-3">
-              {activeStore?.logo_url ? (
+              {activeStore?.logo_url && !storeLogoFailed ? (
                 <img
                   src={activeStore.logo_url}
                   alt={activeStore.name}
-                  className="w-10 h-10 rounded-xl object-cover border border-border/80 shrink-0"
+                  onError={() => setStoreLogoFailed(true)}
+                  className="h-10 w-10 shrink-0 rounded-xl border border-border/80 object-cover"
                 />
               ) : (
-                <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold text-sm border border-primary/20 shrink-0">
-                  {activeStore?.name?.charAt(0) || <Store className="w-5 h-5" />}
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-sm font-bold text-primary">
+                  {(activeStore?.name || 'ST').slice(0, 2).toUpperCase()}
                 </div>
               )}
-              <div className="min-w-0">
-                <SheetTitle className="text-base font-bold truncate text-foreground">{activeStore?.name}</SheetTitle>
-                <p className="text-xs text-muted-foreground font-mono truncate">/store/{activeStore?.slug}</p>
+              <div className="min-w-0 flex-1">
+                <SheetTitle className="truncate text-base font-semibold text-foreground">
+                  {activeStore?.name || 'My Store'}
+                </SheetTitle>
+                <p className="truncate font-mono text-xs text-muted-foreground">store/{activeStore?.slug}</p>
               </div>
+              <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-medium ${
+                activeStore?.status === 'active'
+                  ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                  : 'border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400'
+              }`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${activeStore?.status === 'active' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                {activeStore?.status === 'active'
+                  ? 'Active'
+                  : activeStore?.status
+                    ? `${activeStore.status.charAt(0).toUpperCase()}${activeStore.status.slice(1)}`
+                    : 'Store'}
+              </span>
             </div>
           </SheetHeader>
 
-          <div className="py-4 space-y-2">
-            {/* Store Settings */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('settings');
-                setMoreOpen(false);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className={`w-full flex items-center gap-3 p-3 rounded-xl text-left transition-colors cursor-pointer ${
-                activeTab === 'settings' ? 'bg-primary/10 text-primary font-semibold' : 'hover:bg-muted text-foreground'
-              }`}
-            >
-              <div className="w-9 h-9 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-                <Store className="w-4 h-4" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-semibold">Store Settings</div>
-                <div className="text-xs text-muted-foreground">Logo, banner, WhatsApp contact & AFA pricing</div>
-              </div>
-            </button>
+          <div className="py-4">
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('settings');
+                  setMoreOpen(false);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="group flex w-full items-center justify-between rounded-2xl border border-border/60 bg-card/60 p-3.5 text-left transition-all hover:bg-muted/50 active:scale-[0.99]"
+              >
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/50 bg-muted/60 text-foreground transition-colors group-hover:text-primary">
+                    <Settings className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground transition-colors group-hover:text-primary">Store Settings</p>
+                    <p className="truncate text-[11px] text-muted-foreground">Branding, WhatsApp contact &amp; pricing</p>
+                  </div>
+                </div>
+                <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
+              </button>
 
-            {/* Copy Store Link (Cross-device safe with PWA & iOS fallback) */}
-            {activeStore && (
+              {activeStore && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    const url = `${window.location.origin}/store/${encodeURIComponent(activeStore.slug)}`;
+                    try {
+                      if (navigator.clipboard && window.isSecureContext) {
+                        navigator.clipboard.writeText(url)
+                          .then(() => toast({ title: 'Store link copied!', description: url }))
+                          .catch(() => {
+                            const ta = document.createElement('textarea');
+                            ta.value = url;
+                            document.body.appendChild(ta);
+                            ta.select();
+                            document.execCommand('copy');
+                            document.body.removeChild(ta);
+                            toast({ title: 'Store link copied!', description: url });
+                          });
+                      } else {
+                        const ta = document.createElement('textarea');
+                        ta.value = url;
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(ta);
+                        toast({ title: 'Store link copied!', description: url });
+                      }
+                    } catch {
+                      toast({ title: 'Store Link', description: url });
+                    }
+                  }}
+                  className="group flex w-full items-center justify-between rounded-2xl border border-border/60 bg-card/60 p-3.5 text-left transition-all hover:bg-muted/50 active:scale-[0.99]"
+                >
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/50 bg-muted/60 text-foreground transition-colors group-hover:text-primary">
+                      <Copy className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground transition-colors group-hover:text-primary">Copy Store Link</p>
+                      <p className="truncate text-[11px] text-muted-foreground">Share link with customers</p>
+                    </div>
+                  </div>
+                  <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
+                </button>
+              )}
+
+              {activeStore && (
+                <a
+                  href={`/store/${encodeURIComponent(activeStore.slug)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMoreOpen(false)}
+                  className="group flex w-full items-center justify-between rounded-2xl border border-border/60 bg-card/60 p-3.5 text-left transition-all hover:bg-muted/50 active:scale-[0.99]"
+                >
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/50 bg-muted/60 text-foreground transition-colors group-hover:text-primary">
+                      <ExternalLink className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground transition-colors group-hover:text-primary">View Live Store</p>
+                      <p className="truncate text-[11px] text-muted-foreground">Open customer-facing shop</p>
+                    </div>
+                  </div>
+                  <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
+                </a>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
                   setMoreOpen(false);
-                  const url = `${window.location.origin}/store/${encodeURIComponent(activeStore.slug)}`;
-                  try {
-                    if (navigator.clipboard && window.isSecureContext) {
-                      navigator.clipboard.writeText(url)
-                        .then(() => toast({ title: 'Store link copied!', description: url }))
-                        .catch(() => {
-                          const ta = document.createElement('textarea');
-                          ta.value = url;
-                          document.body.appendChild(ta);
-                          ta.select();
-                          document.execCommand('copy');
-                          document.body.removeChild(ta);
-                          toast({ title: 'Store link copied!', description: url });
-                        });
-                    } else {
-                      const ta = document.createElement('textarea');
-                      ta.value = url;
-                      document.body.appendChild(ta);
-                      ta.select();
-                      document.execCommand('copy');
-                      document.body.removeChild(ta);
-                      toast({ title: 'Store link copied!', description: url });
-                    }
-                  } catch {
-                    toast({ title: 'Store Link', description: url });
-                  }
+                  window.setTimeout(handleRestartTour, 350);
                 }}
-                className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-foreground transition-colors cursor-pointer"
+                className="group flex w-full items-center justify-between rounded-2xl border border-border/60 bg-card/60 p-3.5 text-left transition-all hover:bg-muted/50 active:scale-[0.99]"
               >
-                <div className="w-9 h-9 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                  <Copy className="w-4 h-4" />
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/50 bg-muted/60 text-foreground transition-colors group-hover:text-primary">
+                    <GraduationCap className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground transition-colors group-hover:text-primary">Setup Tutorial</p>
+                    <p className="truncate text-[11px] text-muted-foreground">Replay walkthrough</p>
+                  </div>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold">Copy Store Link</div>
-                  <div className="text-xs text-muted-foreground">Share your store link with customers</div>
-                </div>
+                <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
               </button>
-            )}
+            </div>
 
-            {/* View Live Store (Reliable on iOS/Android/PWA) */}
-            {activeStore && (
-              <a
-                href={`/store/${encodeURIComponent(activeStore.slug)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setMoreOpen(false)}
-                className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-foreground transition-colors cursor-pointer"
-              >
-                <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <ExternalLink className="w-4 h-4" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold">View Live Store</div>
-                  <div className="text-xs text-muted-foreground">Open your customer-facing store ↗</div>
-                </div>
-              </a>
-            )}
+            <div className="my-4 border-t border-border/60" />
 
-            {/* Store Setup Tutorial */}
-            <button
-              type="button"
-              onClick={() => {
-                setMoreOpen(false);
-                window.setTimeout(handleRestartTour, 350);
-              }}
-              className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-foreground transition-colors cursor-pointer"
-            >
-              <div className="w-9 h-9 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                <GraduationCap className="w-4 h-4" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-semibold">Store Setup Tutorial</div>
-                <div className="text-xs text-muted-foreground">Replay the step-by-step setup walkthrough</div>
-              </div>
-            </button>
-
-            <div className="h-px bg-border/60 my-2" />
-
-            {/* Back to Portal */}
             <Link
               to="/dashboard"
               onClick={() => setMoreOpen(false)}
-              className="w-full flex items-center gap-3 p-3 rounded-xl text-left hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              className="flex w-full items-center justify-between gap-3 rounded-2xl border border-border/50 bg-muted/30 p-3.5 text-left transition-colors hover:bg-muted/60"
             >
-              <div className="w-9 h-9 rounded-lg bg-muted text-muted-foreground flex items-center justify-center shrink-0">
-                <ArrowLeft className="w-4 h-4" />
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/50 bg-background/70 text-muted-foreground">
+                  <ArrowLeft className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-foreground">Back to DATA360 Portal</p>
+                  <p className="truncate text-[11px] text-muted-foreground">Return to main customer portal</p>
+                </div>
               </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-semibold">Back to DATA360 Portal</div>
-                <div className="text-xs text-muted-foreground">Return to main customer dashboard</div>
-              </div>
+              <span className="shrink-0 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">← Back</span>
             </Link>
           </div>
         </SheetContent>
