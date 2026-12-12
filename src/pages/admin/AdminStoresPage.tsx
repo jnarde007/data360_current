@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { formatGHS } from '@/lib/utils';
-import { Store, Loader2, Pause, Play, Check, X, ExternalLink, TrendingUp, Eye, MousePointerClick, ShoppingCart, Trash2, Search, ArrowUpDown } from 'lucide-react';
+import { Store, Loader2, Pause, Play, Check, X, ExternalLink, TrendingUp, Eye, MousePointerClick, ShoppingCart, Trash2, Search, ArrowUpDown, Wallet, Copy, RotateCcw } from 'lucide-react';
 import { StatusBadge } from '@/components/StatusBadge';
 import { AdminLayout } from '@/components/AdminLayout';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -22,6 +22,7 @@ const PAGE_SIZE = 20;
 
 export default function AdminStoresPage() {
   const { toast } = useToast();
+  const [activeTab, setActiveTab] = useState('overview');
   const [storesCount, setStoresCount] = useState(0);
   const [pendingWithdrawalsCount, setPendingWithdrawalsCount] = useState(0);
 
@@ -61,31 +62,39 @@ export default function AdminStoresPage() {
   return (
     <AdminLayout>
       <div className="space-y-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <Store className="w-5 h-5 text-primary" />
+        <div className="flex items-start gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-primary/10">
+            <Store className="h-5 w-5 text-primary" />
           </div>
-          <div>
-            <h1 className="text-2xl font-bold">Store Management</h1>
-            <p className="text-xs text-muted-foreground">Vendor stores, transactions, withdrawals and SMS templates.</p>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-bold tracking-tight">Store Management</h1>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                {storesCount} Registered
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">Manage vendor stores, payouts, performance, and owner communications.</p>
           </div>
         </div>
-        <Tabs defaultValue="overview">
-          <TabsList className="flex flex-wrap h-auto">
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="top">Top Stores</TabsTrigger>
-            <TabsTrigger value="stores">All Stores <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-[10px] tabular-nums">{storesCount}</span></TabsTrigger>
-            <TabsTrigger value="withdrawals">
-              Withdrawals
-              {pendingWithdrawalsCount > 0 && (
-                <span className="ml-1 rounded-full bg-amber/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber tabular-nums">
-                  {pendingWithdrawalsCount}
-                </span>
-              )}
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="flex w-full items-center gap-1.5 overflow-x-auto rounded-xl bg-muted/60 p-1 no-scrollbar sm:w-auto">
+            <TabsTrigger value="overview" className="shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-medium">Overview</TabsTrigger>
+            <TabsTrigger value="top" className="shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-medium">Top Stores</TabsTrigger>
+            <TabsTrigger value="stores" className="shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-medium">
+              All Stores <span className="ml-1 rounded-full bg-background/70 px-1.5 py-0.5 text-[10px] tabular-nums">({storesCount})</span>
             </TabsTrigger>
-            <TabsTrigger value="sms">SMS Templates</TabsTrigger>
+            <TabsTrigger value="withdrawals" className="shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-medium">
+              Withdrawals
+              <span className={`ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${pendingWithdrawalsCount > 0 ? 'bg-amber/15 text-amber' : 'bg-background/70 text-muted-foreground'}`}>
+                ({pendingWithdrawalsCount})
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="sms" className="shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-medium">
+              SMS Templates <span className="ml-1 rounded-full bg-background/70 px-1.5 py-0.5 text-[10px] tabular-nums">({SMS_EVENTS.length})</span>
+            </TabsTrigger>
           </TabsList>
-          <TabsContent value="overview"><GlobalOverview /></TabsContent>
+          <TabsContent value="overview"><GlobalOverview onOpenWithdrawals={() => setActiveTab('withdrawals')} /></TabsContent>
           <TabsContent value="top"><TopStores /></TabsContent>
           <TabsContent value="stores"><StoresList /></TabsContent>
           <TabsContent value="withdrawals"><WithdrawalsList /></TabsContent>
@@ -101,7 +110,7 @@ function daysAgo(n: number): string {
   const d = new Date(); d.setDate(d.getDate() - n); d.setHours(0,0,0,0); return d.toISOString();
 }
 
-function GlobalOverview() {
+function GlobalOverview({ onOpenWithdrawals }: { onOpenWithdrawals: () => void }) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const load = useCallback(async (showSpinner = true) => {
@@ -129,31 +138,48 @@ function GlobalOverview() {
 
   if (loading) return <Card className="p-8 text-center mt-4"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></Card>;
   const d = data || {};
-  const conv = Number(d.total_visits || 0) > 0 ? ((Number(d.total_orders || 0) / Number(d.total_visits)) * 100).toFixed(1) : '0';
+  const visits = Number(d.total_visits || 0);
+  const clicks = Number(d.total_clicks || 0);
+  const checkouts = Number(d.total_checkouts || 0);
+  const revenue = Number(d.gross_revenue || 0);
+  const profit = Number(d.total_owner_profit || 0);
+  const conv = visits > 0 ? ((Number(d.total_orders || 0) / visits) * 100).toFixed(1) : '0.0';
+  const clickThrough = visits > 0 ? ((clicks / visits) * 100).toFixed(1) : '0.0';
+  const margin = revenue > 0 ? ((profit / revenue) * 100).toFixed(1) : '0.0';
   return (
     <div className="mt-4 space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <MetricCard label="Total Stores" value={String(d.total_stores || 0)} subtitle={`${d.active_stores || 0} active`} icon={Store} accent="blue" />
-        <MetricCard label="Gross Revenue (30d)" value={formatGHS(Number(d.gross_revenue || 0))} icon={TrendingUp} accent="green" />
-        <MetricCard label="Owner Profit (30d)" value={formatGHS(Number(d.total_owner_profit || 0))} icon={TrendingUp} accent="teal" />
-        <MetricCard label="Pending Withdrawals" value={formatGHS(Number(d.pending_withdrawals || 0))} icon={ShoppingCart} accent="amber" />
+        <MetricCard label="Gross Revenue (30d)" value={formatGHS(revenue)} icon={TrendingUp} accent="green" valueClassName="font-mono font-bold" />
+        <MetricCard label="Owner Profit (30d)" value={formatGHS(profit)} subtitle={`${margin}% margin`} icon={TrendingUp} accent="teal" valueClassName="font-mono font-bold" />
+        <MetricCard
+          label="Pending Payouts"
+          value={formatGHS(Number(d.pending_withdrawals || 0))}
+          icon={Wallet}
+          accent="amber"
+          valueClassName="font-mono font-bold"
+          onClick={onOpenWithdrawals}
+        />
       </div>
-      <Card className="p-4">
-        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Funnel Analytics (30d)</h3>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[
-            { label: 'Visits', value: d.total_visits || 0 },
-            { label: 'Clicks', value: d.total_clicks || 0 },
-            { label: 'Checkouts', value: d.total_checkouts || 0 },
-            { label: 'Conversion Rate', value: `${conv}%` },
-          ].map(metric => (
-            <div key={metric.label} className="rounded-xl bg-muted/40 px-3 py-2.5">
-              <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{metric.label}</p>
-              <p className="mt-1 font-mono text-lg font-semibold tabular-nums">{metric.value}</p>
-            </div>
-          ))}
-        </div>
-      </Card>
+      <div className="grid grid-cols-2 divide-y divide-border/60 rounded-2xl border border-border/60 bg-card p-3 md:grid-cols-4 md:divide-x md:divide-y-0">
+        <FunnelMetric label="Visits" value={visits.toLocaleString()} icon={Eye} />
+        <FunnelMetric label="Product Clicks" value={clicks.toLocaleString()} detail={`${clickThrough}% click-through`} icon={MousePointerClick} />
+        <FunnelMetric label="Checkouts" value={checkouts.toLocaleString()} icon={ShoppingCart} />
+        <FunnelMetric label="Conversion Rate" value={`${conv}%`} icon={TrendingUp} highlight />
+      </div>
+    </div>
+  );
+}
+
+function FunnelMetric({ label, value, detail, icon: Icon, highlight }: { label: string; value: string; detail?: string; icon: typeof Eye; highlight?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-2 px-3 py-3 md:py-2">
+      <div className="min-w-0">
+        <p className="truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className={`mt-1 font-mono text-lg font-bold tabular-nums ${highlight ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'}`}>{value}</p>
+        {detail && <p className="text-[10px] text-muted-foreground">{detail}</p>}
+      </div>
+      <Icon className={`h-4 w-4 shrink-0 ${highlight ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`} />
     </div>
   );
 }
@@ -167,10 +193,10 @@ const ACCENTS: Record<string, { icon: string; ring: string; value: string; bar: 
   red:    { icon: 'icon-box-destructive', ring: 'border-l-[3px] border-l-destructive/60', value: 'text-destructive', bar: 'from-destructive/[0.06]' },
 };
 
-function MetricCard({ label, value, icon: Icon, accent = 'blue', subtitle }: any) {
+function MetricCard({ label, value, icon: Icon, accent = 'blue', subtitle, valueClassName = '', onClick }: any) {
   const a = ACCENTS[accent] || ACCENTS.blue;
-  return (
-    <Card className={`relative overflow-hidden p-4 ${a.ring} transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md`}>
+  const content = (
+    <Card className={`relative h-full overflow-hidden p-4 ${a.ring} transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md`}>
       <div className={`absolute inset-0 bg-gradient-to-br ${a.bar} to-transparent pointer-events-none`} />
       <div className="relative flex items-start justify-between gap-2 mb-3">
         <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80 leading-tight">{label}</span>
@@ -178,10 +204,15 @@ function MetricCard({ label, value, icon: Icon, accent = 'blue', subtitle }: any
           <Icon className="w-3.5 h-3.5" />
         </div>
       </div>
-      <p className={`relative text-xl font-bold tabular-nums tracking-tight ${a.value}`}>{value}</p>
+      <p className={`relative text-xl font-bold tabular-nums tracking-tight ${a.value} ${valueClassName}`}>{value}</p>
       {subtitle && <p className="relative mt-1 text-[11px] text-muted-foreground">{subtitle}</p>}
     </Card>
   );
+  return onClick ? (
+    <button type="button" onClick={onClick} className="block h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+      {content}
+    </button>
+  ) : content;
 }
 
 function TopStores() {
@@ -189,10 +220,21 @@ function TopStores() {
   const [loading, setLoading] = useState(true);
   const load = useCallback(async (showSpinner = true) => {
     if (showSpinner) setLoading(true);
-    const { data } = await supabase.rpc('admin_top_stores' as any, {
-      p_from: daysAgo(30), p_to: new Date().toISOString(), p_limit: 25,
-    });
-    setRows(((data as any) || []).filter((r: any) => r.status !== 'deleted'));
+    const [{ data: topData }, { data: storeData }] = await Promise.all([
+      supabase.rpc('admin_top_stores' as any, {
+        p_from: daysAgo(30), p_to: new Date().toISOString(), p_limit: 25,
+      }),
+      supabase.rpc('admin_store_management_list' as any),
+    ]);
+    const stores = Array.isArray(storeData) ? storeData : [];
+    const storeById = new Map(stores.map(store => [store.store_id, store]));
+    const topRows = Array.isArray(topData) ? topData : [];
+    setRows(topRows
+      .filter(r => r.status !== 'deleted')
+      .map(r => {
+        const store = storeById.get(r.store_id);
+        return { ...r, owner_email: store?.owner_email, owner_phone: store?.owner_phone };
+      }));
     if (showSpinner) setLoading(false);
   }, []);
   useEffect(() => { load(true); }, [load]);
@@ -215,14 +257,21 @@ function TopStores() {
         {rows.map((r: any, index: number) => (
           <div key={r.store_id} className="rounded-2xl border border-border/60 bg-card/60 p-3.5">
             <div className="flex items-start gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-xs font-bold">{index + 1}</span>
+              <span className={`flex h-9 min-w-[2.25rem] shrink-0 items-center justify-center rounded-full border px-1.5 font-mono text-xs font-bold ${
+                index === 0 ? 'border-amber-400/40 bg-amber-400/15 text-amber-700 dark:text-amber-300'
+                  : index === 1 ? 'border-slate-400/40 bg-slate-400/15 text-slate-700 dark:text-slate-300'
+                    : index === 2 ? 'border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-300'
+                      : 'border-border/60 bg-muted text-muted-foreground'
+              }`}>#{index + 1}</span>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary">
+                {(r.name || 'ST').slice(0, 2).toUpperCase()}
+              </div>
               <div className="min-w-0 flex-1">
-                <a href={`/store/${r.slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1 truncate text-sm font-semibold text-primary hover:underline">
+                <a href={`/store/${r.slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1 truncate text-sm font-semibold text-foreground hover:text-primary hover:underline">
                   <span className="truncate">{r.name}</span><ExternalLink className="h-3 w-3 shrink-0" />
                 </a>
                 <p className="truncate text-[11px] text-muted-foreground">{r.owner_name || 'Store owner'}</p>
               </div>
-              <StatusBadge status={r.status} />
             </div>
             <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border/50 pt-3">
               <div><p className="text-[9px] uppercase tracking-wide text-muted-foreground">Orders</p><p className="mt-0.5 font-mono text-sm font-semibold">{r.orders}</p></div>
@@ -234,19 +283,28 @@ function TopStores() {
       </div>
       <div className="hidden overflow-x-auto md:block">
         <Table>
-          <TableHeader><TableRow><TableHead>Store</TableHead><TableHead>Owner</TableHead><TableHead>Status</TableHead><TableHead>Orders</TableHead><TableHead>Revenue</TableHead><TableHead>Profit</TableHead></TableRow></TableHeader>
+          <TableHeader className="bg-muted/90"><TableRow><TableHead>Rank</TableHead><TableHead>Store</TableHead><TableHead>Owner contact</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Orders</TableHead><TableHead className="text-right">Revenue</TableHead><TableHead className="text-right">Profit</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>
-            {rows.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-sm text-muted-foreground py-8">No store sales in this period.</TableCell></TableRow>}
-            {rows.map((r: any) => (
+            {rows.length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-sm text-muted-foreground py-8">No store sales in this period.</TableCell></TableRow>}
+            {rows.map((r: any, index: number) => (
               <TableRow key={r.store_id}>
+                <TableCell className="font-mono font-semibold text-muted-foreground">#{index + 1}</TableCell>
                 <TableCell>
-                  <a href={`/store/${r.slug}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline inline-flex items-center gap-1">{r.name}<ExternalLink className="w-3 h-3" /></a>
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary">{(r.name || 'ST').slice(0, 2).toUpperCase()}</div>
+                    <a href={`/store/${r.slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 items-center gap-1 text-sm font-semibold text-foreground hover:text-primary hover:underline">{r.name}<ExternalLink className="h-3 w-3 shrink-0" /></a>
+                  </div>
                 </TableCell>
-                <TableCell className="text-xs">{r.owner_name || '—'}</TableCell>
+                <TableCell className="text-xs">
+                  <div className="font-medium">{r.owner_name || '—'}</div>
+                  <div className="text-muted-foreground">{r.owner_email || 'No email'}</div>
+                  <div className="text-muted-foreground">{r.owner_phone || 'No phone'}</div>
+                </TableCell>
                 <TableCell><StatusBadge status={r.status} /></TableCell>
-                <TableCell>{r.orders}</TableCell>
-                <TableCell>{formatGHS(Number(r.revenue))}</TableCell>
-                <TableCell className="text-primary font-semibold">{formatGHS(Number(r.profit))}</TableCell>
+                <TableCell className="text-right font-mono tabular-nums">{r.orders}</TableCell>
+                <TableCell className="text-right font-mono tabular-nums">{formatGHS(Number(r.revenue))}</TableCell>
+                <TableCell className="text-right font-mono font-semibold tabular-nums text-success">{formatGHS(Number(r.profit))}</TableCell>
+                <TableCell className="text-right"><Button asChild size="sm" variant="outline"><Link to={`/admin/stores/${r.store_id}`}>View Store <span aria-hidden="true">→</span></Link></Button></TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -443,16 +501,21 @@ function StoresList() {
     <Card className="mt-4 overflow-hidden">
       <div className="space-y-3 border-b border-border/50 p-4">
         <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[220px] max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            placeholder="Search store, owner, email, phone…"
-            value={q}
-            onChange={e => setQ(e.target.value)}
-            className="pl-9"
-          />
-        </div>
-        <span className="ml-auto text-xs tabular-nums text-muted-foreground">{filtered.length} store{filtered.length === 1 ? '' : 's'}</span>
+          <div className="relative min-w-[220px] max-w-md flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Search store, owner, email, phone…"
+              value={q}
+              onChange={e => setQ(e.target.value)}
+              className="pl-9 pr-9"
+            />
+            {q && (
+              <button type="button" aria-label="Clear search" onClick={() => setQ('')} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          <span className="ml-auto text-xs tabular-nums text-muted-foreground">{filtered.length} store{filtered.length === 1 ? '' : 's'}</span>
         </div>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter stores by status">
           {statusFilters.map(filter => (
@@ -527,14 +590,14 @@ function StoresList() {
                   <div className="truncate max-w-[180px]">{s.owner_email || '—'}</div>
                   <div className="text-muted-foreground">{s.owner_phone || '—'}</div>
                 </TableCell>
-                <TableCell className="text-right font-semibold tabular-nums">{formatGHS(Number(s.total_revenue))}</TableCell>
+                <TableCell className="text-right font-mono font-semibold tabular-nums">{formatGHS(Number(s.total_revenue))}</TableCell>
                 <TableCell className="text-right text-xs">
-                  <div className="font-semibold tabular-nums">{s.total_orders}</div>
+                  <div className="font-mono font-semibold tabular-nums">{s.total_orders}</div>
                   <div className="text-[10px] text-muted-foreground">{s.successful_orders} ok · {s.pending_orders} pending</div>
                 </TableCell>
                 <TableCell className="text-right text-xs">
-                  <div className="font-semibold text-success tabular-nums">{formatGHS(Number(s.wallet_available))}</div>
-                  <div className="text-[10px] text-muted-foreground tabular-nums">+{formatGHS(Number(s.wallet_pending))} pending</div>
+                  <div className="font-mono font-semibold text-success tabular-nums">{formatGHS(Number(s.wallet_available))}</div>
+                  <div className="font-mono text-[10px] text-muted-foreground tabular-nums">+{formatGHS(Number(s.wallet_pending))} pending</div>
                 </TableCell>
                 <TableCell><StatusBadge status={s.status} /></TableCell>
                 <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
@@ -548,15 +611,15 @@ function StoresList() {
                       </Button>
                     )}
                     {s.status !== 'pending' && (
-                      <Button size="sm" variant="outline" onClick={(e) => toggleStatus(s, e)}>
+                      <Button size="icon" variant="ghost" title={s.status === 'active' ? 'Suspend store' : 'Activate store'} aria-label={s.status === 'active' ? 'Suspend store' : 'Activate store'} onClick={(e) => toggleStatus(s, e)}>
                         {s.status === 'active' ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                       </Button>
                     )}
-                    <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); navigate(`/admin/stores/${s.store_id}`); }}>
-                      View
+                    <Button size="icon" variant="ghost" title="Manage store" aria-label="Manage store" onClick={(e) => { e.stopPropagation(); navigate(`/admin/stores/${s.store_id}`); }}>
+                      <Eye className="h-4 w-4" />
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={(e) => openDeleteDialog(s, e)} className="text-destructive hover:text-destructive">
-                      <Trash2 className="w-3.5 h-3.5" />
+                    <Button size="icon" variant="ghost" title="Delete store" aria-label="Delete store" onClick={(e) => openDeleteDialog(s, e)} className="text-destructive hover:text-destructive">
+                      <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
                 </TableCell>
@@ -567,56 +630,47 @@ function StoresList() {
       </div>
 
       {/* Mobile cards */}
-      <div className="md:hidden p-3 space-y-3 bg-muted/20">
+      <div className="space-y-3 bg-muted/20 p-3 md:hidden">
         {pageRows.length === 0 && (
           <div className="p-8 text-center text-sm text-muted-foreground">No stores match these filters.</div>
         )}
         {pageRows.map(s => (
-          <div
-            key={s.store_id}
-            className="w-full text-left rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden"
-          >
-            {/* Clickable header area */}
-            <button
-              onClick={() => navigate(`/admin/stores/${s.store_id}`)}
-              className="w-full text-left flex items-center gap-3 p-3.5 pb-3 hover:bg-muted/30 active:bg-muted/50 transition-colors"
-            >
-              {s.logo_url ? (
-                <img src={s.logo_url} alt="" className="w-11 h-11 rounded-xl object-cover border border-border/50 flex-shrink-0" />
-              ) : (
-                <div className="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
-                  <Store className="w-5 h-5 text-primary" />
-                </div>
-              )}
-              <div className="flex-1 min-w-0">
-                <div className="font-semibold text-[15px] leading-tight truncate">{s.name}</div>
-                <div className="text-[11px] text-muted-foreground truncate mt-0.5">
-                  {s.owner_name}{s.owner_email ? ` · ${s.owner_email}` : ''}
-                </div>
+          <div key={s.store_id} className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
+            <div className="flex items-start gap-3 p-4">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-sm font-bold text-primary">
+                {(s.name || 'ST').slice(0, 2).toUpperCase()}
+              </div>
+              <div className="min-w-0 flex-1">
+                <a href={`/store/${s.slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1 truncate text-sm font-semibold text-foreground hover:text-primary hover:underline">
+                  <span className="truncate">{s.name}</span><ExternalLink className="h-3 w-3 shrink-0" />
+                </a>
+                <p className="mt-1 truncate text-xs text-muted-foreground">{s.owner_name || 'Owner unavailable'}</p>
+                <p className="truncate text-[11px] text-muted-foreground">{s.owner_phone || 'No phone'} · {s.owner_email || 'No email'}</p>
               </div>
               <StatusBadge status={s.status} />
-            </button>
+            </div>
 
-            {/* Stats strip */}
-            <div className="grid grid-cols-3 border-t border-border/50 bg-muted/30">
-              <div className="px-3 py-2.5 text-center border-r border-border/50">
-                <div className="text-[9px] uppercase tracking-wider text-muted-foreground/80 font-medium">Revenue</div>
-                <div className="text-sm font-bold tabular-nums mt-0.5">{formatGHS(Number(s.total_revenue))}</div>
+            <div className="grid grid-cols-3 border-y border-border/50 bg-muted/30">
+              <div className="min-w-0 border-r border-border/50 px-2 py-2.5 text-center">
+                <p className="text-[9px] font-medium uppercase tracking-wide text-muted-foreground">Rev</p>
+                <p className="mt-0.5 truncate font-mono text-xs font-semibold tabular-nums">{formatGHS(Number(s.total_revenue))}</p>
               </div>
-              <div className="px-3 py-2.5 text-center border-r border-border/50">
-                <div className="text-[9px] uppercase tracking-wider text-muted-foreground/80 font-medium">Orders</div>
-                <div className="text-sm font-bold tabular-nums mt-0.5">{s.total_orders}</div>
+              <div className="min-w-0 border-r border-border/50 px-2 py-2.5 text-center">
+                <p className="text-[9px] font-medium uppercase tracking-wide text-muted-foreground">Orders</p>
+                <p className="mt-0.5 font-mono text-xs font-semibold tabular-nums">{s.total_orders}</p>
               </div>
-              <div className="px-3 py-2.5 text-center">
-                <div className="text-[9px] uppercase tracking-wider text-muted-foreground/80 font-medium">Wallet</div>
-                <div className="text-sm font-bold text-success tabular-nums mt-0.5">{formatGHS(Number(s.wallet_available))}</div>
+              <div className="min-w-0 px-2 py-2.5 text-center">
+                <p className="text-[9px] font-medium uppercase tracking-wide text-muted-foreground">Wallet</p>
+                <p className="mt-0.5 truncate font-mono text-xs font-semibold tabular-nums text-success">{formatGHS(Number(s.wallet_available))}</p>
               </div>
             </div>
 
-            {/* Action buttons */}
-            <div className="grid grid-cols-2 gap-2 border-t border-border/50 p-3">
+            <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3">
+              <Button size="sm" className={`h-10 w-full text-xs ${s.status === 'pending' ? 'col-span-2 sm:col-span-1' : ''}`} onClick={() => navigate(`/admin/stores/${s.store_id}`)}>
+                <Eye className="mr-1.5 h-3.5 w-3.5" />Manage
+              </Button>
               {s.status === 'pending' && (
-                <Button size="sm" className="h-10 w-full text-xs" onClick={(e) => openApproveDialog(s, e)}>
+                <Button size="sm" variant="outline" className="h-10 w-full text-xs" onClick={(e) => openApproveDialog(s, e)}>
                   <Check className="w-3.5 h-3.5 mr-1" />Approve
                 </Button>
               )}
@@ -628,27 +682,19 @@ function StoresList() {
                   onClick={(e) => toggleStatus(s, e)}
                 >
                   {s.status === 'active' ? (
-                    <><Pause className="w-3.5 h-3.5 mr-1" />Suspend</>
+                    <><Pause className="mr-1.5 h-3.5 w-3.5" />Suspend</>
                   ) : (
-                    <><Play className="w-3.5 h-3.5 mr-1" />Activate</>
+                    <><Play className="mr-1.5 h-3.5 w-3.5" />Activate</>
                   )}
                 </Button>
               )}
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-10 w-full text-xs"
-                onClick={(e) => { e.stopPropagation(); navigate(`/admin/stores/${s.store_id}`); }}
-              >
-                View
-              </Button>
               <Button
                 size="sm"
                 variant="destructive"
                 className="h-10 w-full text-xs"
                 onClick={(e) => openDeleteDialog(s, e)}
               >
-                <Trash2 className="mr-1 h-3.5 w-3.5" />Delete
+                <Trash2 className="mr-1.5 h-3.5 w-3.5" />Delete
               </Button>
             </div>
           </div>
@@ -732,6 +778,18 @@ function StoresList() {
   );
 }
 
+function getMomoNetwork(phone?: string | null): string | null {
+  if (!phone) return null;
+  const clean = phone.replace(/\D/g, '');
+  const prefix = clean.startsWith('233') ? `0${clean.slice(3, 5)}` : clean.slice(0, 3);
+  const networks: Record<string, string> = {
+    '024': 'MTN', '054': 'MTN', '055': 'MTN', '059': 'MTN', '053': 'MTN', '025': 'MTN',
+    '027': 'AirtelTigo', '057': 'AirtelTigo', '026': 'AirtelTigo', '056': 'AirtelTigo',
+    '020': 'Telecel', '050': 'Telecel',
+  };
+  return networks[prefix] || null;
+}
+
 
 function WithdrawalsList() {
   const { toast } = useToast();
@@ -743,6 +801,7 @@ function WithdrawalsList() {
   const [withdrawalToReject, setWithdrawalToReject] = useState<any | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [rejecting, setRejecting] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'completed' | 'rejected'>('all');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -786,8 +845,12 @@ function WithdrawalsList() {
   };
   const reject = async () => {
     if (!withdrawalToReject) return;
-    setRejecting(true);
     const reason = rejectionReason.trim();
+    if (!reason) {
+      toast({ title: 'Reason required', description: 'Please provide a reason for rejecting this withdrawal.', variant: 'destructive' });
+      return;
+    }
+    setRejecting(true);
     const { error } = await supabase.rpc('admin_reject_store_withdrawal' as any, {
       p_id: withdrawalToReject.id,
       p_reason: reason,
@@ -805,18 +868,45 @@ function WithdrawalsList() {
     }
   };
 
+  const filteredItems = useMemo(() => items.filter(item => {
+    if (statusFilter === 'all') return true;
+    if (statusFilter === 'pending') return item.status === 'pending';
+    if (statusFilter === 'completed') return item.status === 'paid';
+    return item.status === 'rejected';
+  }), [items, statusFilter]);
+  const withdrawalFilters = [
+    { value: 'all', label: 'All', count: items.length },
+    { value: 'pending', label: 'Pending', count: items.filter(item => item.status === 'pending').length },
+    { value: 'completed', label: 'Completed', count: items.filter(item => item.status === 'paid').length },
+    { value: 'rejected', label: 'Rejected', count: items.filter(item => item.status === 'rejected').length },
+  ] as const;
 
   if (loading) return <Card className="p-8 text-center mt-4"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></Card>;
   return (
     <Card className="mt-4 overflow-hidden">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/50 p-3" role="group" aria-label="Filter withdrawals by status">
+        {withdrawalFilters.map(filter => (
+          <button
+            key={filter.value}
+            type="button"
+            aria-pressed={statusFilter === filter.value}
+            onClick={() => setStatusFilter(filter.value)}
+            className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+              statusFilter === filter.value ? 'bg-primary text-primary-foreground' : 'bg-muted/50 text-muted-foreground hover:bg-muted'
+            }`}
+          >
+            {filter.label} ({filter.count})
+          </button>
+        ))}
+      </div>
       <div className="space-y-3 p-3 md:hidden">
-        {items.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">No withdrawals.</p>}
-        {items.map(w => (
+        {filteredItems.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">No {statusFilter === 'all' ? '' : `${statusFilter} `}withdrawals.</p>}
+        {filteredItems.map(w => (
           <div key={w.id} className="space-y-3 rounded-2xl border border-border/60 bg-card p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs text-muted-foreground">{format(new Date(w.created_at), 'MMM d, yyyy · h:mm a')}</p>
-                <p className="mt-1 text-lg font-bold tabular-nums">{formatGHS(Number(w.amount))}</p>
+                <p className="mt-1 font-mono text-lg font-bold tabular-nums text-emerald-600 dark:text-emerald-400">{formatGHS(Number(w.amount))}</p>
               </div>
               <StatusBadge status={w.status} />
             </div>
@@ -828,12 +918,12 @@ function WithdrawalsList() {
               </div>
               <div>
                 <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Mobile Money</p>
-                <p className="font-medium">{w.momo_number || '—'}</p>
+                <p className="font-medium">{w.momo_number || '—'} <span className="text-muted-foreground">· {w.network || getMomoNetwork(w.momo_number) || 'MoMo'}</span></p>
                 <p className="text-muted-foreground">{w.momo_name || '—'}</p>
               </div>
             </div>
             {w.status === 'pending' && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Button className="w-full" onClick={() => {
                   setPaystackReference('');
                   setWithdrawalToComplete(w);
@@ -856,7 +946,7 @@ function WithdrawalsList() {
         <Table>
           <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Owner</TableHead><TableHead>Amount</TableHead><TableHead>MoMo</TableHead><TableHead>Status</TableHead><TableHead>Paystack Ref</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
           <TableBody>
-            {items.map(w => (
+            {filteredItems.map(w => (
               <TableRow key={w.id}>
                 <TableCell className="text-xs">{format(new Date(w.created_at), 'MMM d, yyyy · h:mm a')}</TableCell>
                 <TableCell className="text-xs">{w.customers?.full_name}<br /><span className="text-muted-foreground">{w.customers?.email}</span></TableCell>
@@ -884,7 +974,7 @@ function WithdrawalsList() {
                 </TableCell>
               </TableRow>
             ))}
-            {items.length === 0 && <TableRow><TableCell colSpan={7} className="py-8 text-center text-sm text-muted-foreground">No withdrawals.</TableCell></TableRow>}
+            {filteredItems.length === 0 && <TableRow><TableCell colSpan={7} className="py-8 text-center text-sm text-muted-foreground">No matching withdrawals.</TableCell></TableRow>}
           </TableBody>
         </Table>
       </div>
@@ -901,7 +991,7 @@ function WithdrawalsList() {
             <DialogDescription>Confirm that this withdrawal has been paid to the owner.</DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
-            <Label htmlFor="store-withdrawal-paystack-reference">Paystack reference (optional)</Label>
+            <Label htmlFor="store-withdrawal-paystack-reference">Paystack / MoMo reference (optional)</Label>
             <Input
               id="store-withdrawal-paystack-reference"
               value={paystackReference}
@@ -927,8 +1017,8 @@ function WithdrawalsList() {
             setRejectionReason('');
           }
         }}
-        title="Reject withdrawal request?"
-        description="The withdrawal will be rejected and refunded. You may include a reason to send to the owner by SMS."
+        title={`Reject withdrawal request${withdrawalToReject?.customers?.full_name ? ` from ${withdrawalToReject.customers.full_name}` : ''}?`}
+        description="The withdrawal will be rejected and refunded. A reason is required and will be sent to the owner by SMS."
         confirmLabel="Reject Withdrawal"
         cancelLabel="Cancel"
         destructive
@@ -936,9 +1026,10 @@ function WithdrawalsList() {
         onConfirm={reject}
       >
         <div className="mt-3 space-y-1.5">
-          <Label htmlFor="store-withdrawal-rejection-reason">Reason (optional)</Label>
+          <Label htmlFor="store-withdrawal-rejection-reason">Reason (required)</Label>
           <Textarea
             id="store-withdrawal-rejection-reason"
+            required
             value={rejectionReason}
             onChange={event => setRejectionReason(event.target.value)}
             placeholder="Add a brief reason for the owner..."
@@ -1141,6 +1232,18 @@ function SmsTemplates() {
   };
 
   const reset = (ev: SmsEvent) => setTemplates(t => ({ ...t, [ev]: DEFAULT_TEMPLATES[ev] }));
+  const copyVariable = async (variable: string) => {
+    try {
+      await navigator.clipboard.writeText(`{${variable}}`);
+      toast({ title: 'Variable copied', description: `{${variable}} copied to clipboard.` });
+    } catch (error) {
+      toast({
+        title: 'Could not copy variable',
+        description: error instanceof Error ? error.message : 'Clipboard access is unavailable.',
+        variant: 'destructive',
+      });
+    }
+  };
 
   if (loading) return <Card className="p-8 text-center mt-4"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></Card>;
 
@@ -1161,9 +1264,15 @@ function SmsTemplates() {
         <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Variable reference</div>
         <div className="flex flex-wrap gap-1.5">
           {allVariables.map(v => (
-            <span key={v} className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20">
-              {'{' + v + '}'}
-            </span>
+            <button
+              key={v}
+              type="button"
+              onClick={() => copyVariable(v)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-2.5 py-1 text-[11px] font-mono text-primary transition-colors hover:bg-primary/15"
+              title={`Copy {${v}}`}
+            >
+              {'{' + v + '}'}<Copy className="h-3 w-3" />
+            </button>
           ))}
         </div>
         <p className="text-[11px] text-muted-foreground mt-2">
@@ -1177,8 +1286,10 @@ function SmsTemplates() {
         const dirty = value !== original[ev.key];
         const len = preview.length;
         const seg = smsSegments(preview);
-        const overOne = seg.segments > 1;
-        const segColor = seg.segments <= 1 ? 'text-muted-foreground' : seg.segments === 2 ? 'text-amber-600' : 'text-destructive';
+        const overOne = len > seg.perSegment;
+        const segColor = overOne
+          ? 'border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+          : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
         const lastSaved = updatedAt[ev.key];
         return (
           <Card key={ev.key} className="p-4 space-y-3">
@@ -1200,14 +1311,24 @@ function SmsTemplates() {
               </div>
               <div className="flex flex-wrap gap-1">
                 {ev.placeholders.map(p => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setTemplates(t => ({ ...t, [ev.key]: (t[ev.key] || '') + `{${p}}` }))}
-                    className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary hover:bg-primary/20"
-                  >
-                    {'{' + p + '}'}
-                  </button>
+                  <span key={p} className="inline-flex items-center overflow-hidden rounded-full border border-primary/20 bg-primary/10">
+                    <button
+                      type="button"
+                      onClick={() => setTemplates(t => ({ ...t, [ev.key]: (t[ev.key] || '') + `{${p}}` }))}
+                      className="px-2 py-1 text-[10px] font-mono text-primary hover:bg-primary/10"
+                      title={`Insert {${p}} into the template`}
+                    >
+                      {'{' + p + '}'}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Copy {${p}}`}
+                      onClick={() => copyVariable(p)}
+                      className="border-l border-primary/20 px-1.5 py-1 text-primary/80 hover:bg-primary/10"
+                    >
+                      <Copy className="h-3 w-3" />
+                    </button>
+                  </span>
                 ))}
               </div>
             </div>
@@ -1228,11 +1349,11 @@ function SmsTemplates() {
               <div className="space-y-1">
                 <div className="text-[11px] uppercase tracking-wide text-muted-foreground flex items-center justify-between gap-2">
                   <span>Live preview (sample data)</span>
-                  <span className={`font-mono ${segColor}`}>
+                  <span className={`rounded-full border px-2.5 py-1 text-[10px] font-mono font-medium ${segColor}`}>
                     {len} chars • {seg.segments} segment{seg.segments === 1 ? '' : 's'} • {seg.encoding}
                   </span>
                 </div>
-                <div className="rounded-md border bg-muted/30 p-3 text-sm min-h-[96px] whitespace-pre-wrap">
+                <div className="min-h-[96px] rounded-2xl rounded-tl-md border border-primary/15 bg-primary/5 p-4 text-sm leading-relaxed whitespace-pre-wrap">
                   {preview || <span className="text-muted-foreground italic">Empty template</span>}
                 </div>
                 {overOne && (
@@ -1244,8 +1365,8 @@ function SmsTemplates() {
             </div>
 
             <div className="flex items-center justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={() => reset(ev.key)} disabled={value === DEFAULT_TEMPLATES[ev.key]}>
-                Reset to default
+              <Button variant="outline" size="sm" onClick={() => reset(ev.key)} disabled={value === DEFAULT_TEMPLATES[ev.key] || saving === ev.key}>
+                <RotateCcw className="mr-1.5 h-3.5 w-3.5" />Reset
               </Button>
               <Button size="sm" onClick={() => save(ev.key)} disabled={!dirty || saving === ev.key}>
                 {saving === ev.key ? <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Saving</> : 'Save'}
