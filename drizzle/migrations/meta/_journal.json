@@ -169,6 +169,13 @@
       "when": 1797068643427,
       "tag": "0023_remove_mtn_provider_rpc_overloads",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797069326835,
+      "tag": "0024_repair_mtn_order_provider_trigger",
+      "breakpoints": true
     }
   ]
 }

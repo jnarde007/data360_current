@@ -6,6 +6,7 @@ import {
   mustHoldMtnSubmission,
   capacitiesFromCatalog,
   matchPowerTopPackage,
+  shouldHoldForManualDelivery,
 } from '../../supabase/functions/_shared/mtn-provider-policy';
 
 describe('MTN provider safeguards', () => {
@@ -78,5 +79,26 @@ describe('MTN provider safeguards', () => {
     expect(matchPowerTopPackage([
       { package_id: '11gb', service: 'mtn1', name: 'MTN 11GB' },
     ], 'mtn1', 1)).toBeNull();
+  });
+  it('dispatches MTN orders pinned to an API without requiring a generic network API row', () => {
+    expect(shouldHoldForManualDelivery({
+      mtnPinnedApi: true,
+      mtnPinnedManual: false,
+      networkApiEnabled: false,
+    })).toBe(false);
+  });
+  it('holds Manual-pinned MTN orders even when an API is enabled', () => {
+    expect(shouldHoldForManualDelivery({
+      mtnPinnedApi: false,
+      mtnPinnedManual: true,
+      networkApiEnabled: true,
+    })).toBe(true);
+  });
+  it('keeps other networks manual when their API config is missing or disabled', () => {
+    expect(shouldHoldForManualDelivery({
+      mtnPinnedApi: false,
+      mtnPinnedManual: false,
+      networkApiEnabled: false,
+    })).toBe(true);
   });
 });

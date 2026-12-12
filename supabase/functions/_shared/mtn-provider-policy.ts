@@ -39,6 +39,14 @@ export function isPowerTopService(value: string): value is PowerTopService {
   return POWER_TOP_SERVICES.some(service => service === value);
 }
 
+export function shouldHoldForManualDelivery(input: {
+  mtnPinnedApi: boolean;
+  mtnPinnedManual: boolean;
+  networkApiEnabled: boolean;
+}): boolean {
+  return input.mtnPinnedManual || (!input.mtnPinnedApi && !input.networkApiEnabled);
+}
+
 export function matchPowerTopPackage(
   packages: readonly PowerTopCatalogPackage[],
   service: PowerTopService,

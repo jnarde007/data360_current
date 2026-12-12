@@ -7,6 +7,7 @@ import {
   isPowerGhProvider,
   isPowerTopService,
   matchPowerTopPackage,
+  shouldHoldForManualDelivery,
   type PowerTopCatalogPackage,
   mapPowerGhStatus,
 } from "../_shared/mtn-provider-policy.ts";
@@ -361,7 +362,11 @@ serve(async (req) => {
           || mtnUnassignedApiEnabled
         );
       const mtnPinnedManual = order.network === 'MTN' && order.provider_name === 'Manual';
-      const apiDisabled = !config || mtnPinnedManual || (!mtnPinnedApi && !config.enabled);
+      const apiDisabled = shouldHoldForManualDelivery({
+        mtnPinnedApi,
+        mtnPinnedManual,
+        networkApiEnabled: config?.enabled === true,
+      });
       const networkUnavailable = !!config && config.available_for_purchase === false;
 
       if (apiDisabled || networkUnavailable) {
