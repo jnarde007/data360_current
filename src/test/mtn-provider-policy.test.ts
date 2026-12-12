@@ -5,6 +5,7 @@ import {
   mapIgetStatus,
   mapPowerGhStatus,
   mustHoldMtnSubmission,
+  canAdminRepinManualMtnOrder,
   capacitiesFromCatalog,
   matchPowerTopPackage,
   buildPowerTopOrderPayload,
@@ -72,6 +73,20 @@ describe('MTN provider safeguards', () => {
   });
   it('allows only a fresh submission without provider evidence', () => {
     expect(mustHoldMtnSubmission({})).toBe(false);
+  });
+  it('allows clean legacy Manual orders with routing version 2 to use their one re-pin', () => {
+    expect(canAdminRepinManualMtnOrder({
+      provider_routing_version: 2,
+      provider_reference: '',
+      provider_order_id: '',
+    })).toBe(true);
+  });
+  it('rejects Manual orders beyond the legacy routing version or with submission evidence', () => {
+    expect(canAdminRepinManualMtnOrder({ provider_routing_version: 3 })).toBe(false);
+    expect(canAdminRepinManualMtnOrder({
+      provider_routing_version: 2,
+      provider_submission_started_at: '2026-12-12T10:00:00Z',
+    })).toBe(false);
   });
   it('matches PowerTop packages by service and exact capacity', () => {
     expect(matchPowerTopPackage([

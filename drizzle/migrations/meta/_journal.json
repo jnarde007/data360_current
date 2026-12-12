@@ -197,6 +197,13 @@
       "when": 1797080681576,
       "tag": "0027_allow_selected_mtn_admin_service",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797083100000,
+      "tag": "0028_reconcile_mtn_order_triggers",
+      "breakpoints": true
     }
   ]
 }

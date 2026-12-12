@@ -2,7 +2,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { resolveIgetConfig } from "../_shared/iget-config.ts";
 import {
-  mustHoldMtnSubmission,
+  canAdminRepinManualMtnOrder,
   isPowerGhProvider,
   isPowerTopService,
   MTN_IGET_BUNDLE_TYPES,
@@ -146,7 +146,7 @@ serve(async (req) => {
       }
 
       if (preflightOrder.network === "MTN" && preflightOrder.provider_name === "Manual") {
-        if (mustHoldMtnSubmission(preflightOrder) || (preflightOrder.provider_routing_version ?? 1) > 1) {
+        if (!canAdminRepinManualMtnOrder(preflightOrder)) {
           return new Response(
             JSON.stringify({ error: "This MTN order already has submission evidence or has already been re-pinned once." }),
             { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -291,7 +291,7 @@ serve(async (req) => {
         if (restoreError) console.error("Could not restore MTN order status:", restoreError);
       };
 
-      if (mustHoldMtnSubmission(order) || (order.provider_routing_version ?? 1) > 1) {
+      if (!canAdminRepinManualMtnOrder(order)) {
         await restoreManualOrderStatus();
 
         return new Response(

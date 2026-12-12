@@ -174,3 +174,18 @@ export function mustHoldMtnSubmission(order: {
     order.provider_order_id
   );
 }
+
+export function canAdminRepinManualMtnOrder(order: {
+  provider_routing_version?: number | null;
+  provider_submission_reference?: string | null;
+  provider_submission_started_at?: string | null;
+  provider_submission_uncertain?: boolean | null;
+  provider_reference?: string | null;
+  provider_order_id?: string | null;
+}) {
+  const routingVersion = order.provider_routing_version ?? 1;
+  return Number.isInteger(routingVersion)
+    && routingVersion >= 0
+    && routingVersion <= 2
+    && !mustHoldMtnSubmission(order);
+}
