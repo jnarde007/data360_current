@@ -73,25 +73,25 @@ export function SiteAnnouncementBanner() {
     switch (data.type) {
       case "destructive":
         return {
-          banner: "bg-rose-500/15 dark:bg-rose-950/40 text-rose-950 dark:text-rose-200 border-b border-rose-500/30 backdrop-blur-xs",
-          badge: "bg-rose-500 text-white font-bold",
-          icon: <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600 dark:text-rose-400" />,
-          pill: "bg-rose-600 text-white hover:bg-rose-700 shadow-xs border border-rose-500",
+          banner: "bg-rose-600 text-white border-b border-rose-700",
+          badge: "bg-white text-rose-700 font-bold",
+          icon: <AlertCircle className="w-3.5 h-3.5 shrink-0 text-white" />,
+          pill: "bg-white text-rose-700 hover:bg-rose-50 shadow-xs border border-white/60",
         };
       case "info":
         return {
-          banner: "bg-sky-500/15 dark:bg-sky-950/40 text-sky-950 dark:text-sky-200 border-b border-sky-500/30 backdrop-blur-xs",
-          badge: "bg-sky-600 text-white font-bold",
-          icon: <Info className="w-3.5 h-3.5 shrink-0 text-sky-600 dark:text-sky-400" />,
-          pill: "bg-sky-600 text-white hover:bg-sky-700 shadow-xs border border-sky-500",
+          banner: "bg-sky-600 text-white border-b border-sky-700",
+          badge: "bg-white text-sky-700 font-bold",
+          icon: <Info className="w-3.5 h-3.5 shrink-0 text-white" />,
+          pill: "bg-white text-sky-700 hover:bg-sky-50 shadow-xs border border-white/60",
         };
       case "warning":
       default:
         return {
-          banner: "bg-amber-500/15 dark:bg-amber-950/40 text-amber-950 dark:text-amber-200 border-b border-amber-500/30 backdrop-blur-xs",
-          badge: "bg-amber-500 text-amber-950 font-bold",
-          icon: <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />,
-          pill: "bg-amber-950 text-white dark:bg-amber-400 dark:text-amber-950 hover:opacity-90 shadow-xs border border-amber-950/20",
+          banner: "bg-amber-400 text-amber-950 border-b border-amber-500",
+          badge: "bg-amber-950 text-white font-bold",
+          icon: <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-950" />,
+          pill: "bg-amber-950 text-white hover:bg-amber-900 shadow-xs border border-amber-950/20",
         };
     }
   };
@@ -105,7 +105,7 @@ export function SiteAnnouncementBanner() {
   return (<>
       <div
         onClick={() => setIsDialogOpen(true)}
-        className={"relative z-30 flex items-center h-9 sm:h-10 px-3 text-xs select-none transition-all duration-200 shadow-2xs cursor-pointer " + theme.banner}
+        className={"relative z-30 flex items-center h-9 sm:h-10 px-3 text-xs select-none transition-all duration-200 shadow-2xs cursor-pointer transform-gpu [transform:translateZ(0)] antialiased " + theme.banner}
         title="Tap or click to read full announcement"
       >
         <div className="flex items-center justify-between gap-2.5 w-full">

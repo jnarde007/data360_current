@@ -1252,7 +1252,7 @@ function StoreProductsTab({ storeId }: { storeId: string }) {
   return (
     <Card className="p-4 mt-4">
       <h4 className="text-sm font-semibold mb-1">Choose products and set your selling price</h4>
-      <p className="text-xs text-muted-foreground mb-4">Your selling price must be at least the platform base price. Your profit per sale is the difference. Edit anything and click <span className="font-semibold">Save changes</span> at the bottom.</p>
+      <p className="text-xs text-muted-foreground mb-4">Your selling price must be at least the platform cost price. Your profit per sale is the difference. Edit anything and click <span className="font-semibold">Save changes</span> at the bottom.</p>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as any)} className="mb-3">
         <TabsList>
@@ -1277,7 +1277,7 @@ function StoreProductsTab({ storeId }: { storeId: string }) {
           </div>
           <div className="hidden overflow-x-auto md:block">
             <Table>
-              <TableHeader><TableRow><TableHead>Size</TableHead><TableHead>Base Price</TableHead><TableHead>Your Price (GHS)</TableHead><TableHead>Profit</TableHead><TableHead>Active</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead>Size</TableHead><TableHead>Cost Price</TableHead><TableHead>Your Price (GHS)</TableHead><TableHead>Profit</TableHead><TableHead>Active</TableHead></TableRow></TableHeader>
               <TableBody>
                 {networkRows.length === 0 && <TableRow><TableCell colSpan={5} className="py-6 text-center text-xs text-muted-foreground">No bundles available for {network}.</TableCell></TableRow>}
                 {networkRows.map(r => <DraftRowView key={r.key} row={r} onChange={(p) => updateRow(r.key, p)} variant="desktop" />)}
@@ -1296,7 +1296,7 @@ function StoreProductsTab({ storeId }: { storeId: string }) {
           </div>
           <div className="hidden overflow-x-auto md:block">
             <Table>
-              <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Exam</TableHead><TableHead>Base Price</TableHead><TableHead>Your Price (GHS)</TableHead><TableHead>Profit</TableHead><TableHead>Active</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Exam</TableHead><TableHead>Cost Price</TableHead><TableHead>Your Price (GHS)</TableHead><TableHead>Profit</TableHead><TableHead>Active</TableHead></TableRow></TableHeader>
               <TableBody>
                 {checkerRows.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-xs text-muted-foreground py-6">No active checker products available.</TableCell></TableRow>}
                 {checkerRows.map(r => <DraftRowView key={r.key} row={r} showLabels onChange={(p) => updateRow(r.key, p)} variant="desktop" />)}
@@ -1370,7 +1370,7 @@ function DraftRowView({ row, onChange, showLabels, variant }: {
             </span>
           )}
           <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
-            Base {formatGHS(row.basePrice)}
+            Cost Price {formatGHS(row.basePrice)}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -1402,7 +1402,7 @@ function DraftRowView({ row, onChange, showLabels, variant }: {
           <p className="text-[10px] text-muted-foreground">profit/sale</p>
         </div>
       </div>
-      {belowBase && <p className="mt-1 text-[10px] font-medium text-destructive">Price cannot be lower than base price</p>}
+      {belowBase && <p className="mt-1 text-[10px] font-medium text-destructive">Price cannot be lower than cost price</p>}
     </div>
   );
 }
