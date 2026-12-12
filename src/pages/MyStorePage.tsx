@@ -2145,8 +2145,8 @@ function StoreSettingsTab({ store, onSaved, onRestartTour }: { store: StoreRow; 
         contentType: file.type,
       });
       if (upErr) throw upErr;
-      const { data: signed } = await supabase.storage.from(bucket).createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
-      const url = signed?.signedUrl || '';
+      const { data: publicImage } = supabase.storage.from(bucket).getPublicUrl(path);
+      const url = publicImage.publicUrl;
       if (kind === 'logo') setLogo(url); else setBanner(url);
       setProgress(100);
       toast({ title: `${kindLabel} uploaded`, description: 'Click Save Changes to apply it to your store.' });
