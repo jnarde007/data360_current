@@ -13,7 +13,7 @@ import { Progress } from '@/components/ui/progress';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { formatGHS } from '@/lib/utils';
-import { Store, Menu, ArrowLeft, Plus, Copy, ExternalLink, TrendingUp, ShoppingBag, Wallet, Users, Loader2, Eye, ArrowDownToLine, Upload, MousePointerClick, ShoppingCart, CheckCircle2, Clock, AlertTriangle, XCircle, PauseCircle, Download, GraduationCap, Phone, type LucideIcon } from 'lucide-react';
+import { Store, Menu, ArrowLeft, Plus, Copy, ExternalLink, TrendingUp, ShoppingBag, Wallet, Users, Loader2, Eye, ArrowDownToLine, Upload, MousePointerClick, ShoppingCart, CheckCircle2, Clock, AlertTriangle, XCircle, PauseCircle, Download, GraduationCap, Phone, Search, type LucideIcon } from 'lucide-react';
 import { StoreOnboardingTour } from '@/components/store/StoreOnboardingTour';
 import { exportRowsToCSV, csvTimestamp } from '@/lib/csv-export';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -1368,9 +1368,11 @@ function DraftRowView({ row, onChange, showLabels }: { row: DraftRow; onChange: 
 function StoreOrdersTab({ storeId }: { storeId: string }) {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [orderFilter, setOrderFilter] = useState<'all' | 'MTN' | 'Telecel' | 'AT' | 'checker'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const load = useCallback(async () => {
     const { data } = await supabase.from('store_orders' as any)
-      .select('*, price_items(network, size), checker_products(name, exam_type), orders(short_id, status)')
+      .select('*, price_items(network, size), checker_products(name, exam_type), orders(short_id, status, network)')
       .eq('store_id', storeId).order('created_at', { ascending: false }).limit(200);
     setOrders((data as any) || []);
     setLoading(false);
@@ -1389,9 +1391,55 @@ function StoreOrdersTab({ storeId }: { storeId: string }) {
 
   if (loading) return <Card className="p-8 text-center mt-4"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></Card>;
 
-  const productLabel = (o: any) => o.kind === 'checker'
-    ? (o.checker_products?.name || 'Results Checker')
-    : `${o.price_items?.network || ''} ${o.price_items?.size || ''}`.trim() || o.orders?.short_id || 'Data Bundle';
+  const isCheckerOrder = (o: any) => o.kind === 'checker' || Boolean(o.checker_products);
+  const orderNetworkGroup = (o: any): 'MTN' | 'Telecel' | 'AT' | null => {
+    if (isCheckerOrder(o)) return null;
+    const network = String(o.price_items?.network || o.orders?.network || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s_-]/g, '');
+    if (network === 'mtn') return 'MTN';
+    if (network === 'telecel') return 'Telecel';
+    if (network === 'at' || network === 'airteltigo') return 'AT';
+    return null;
+  };
+  const productLabel = (o: any) => {
+    if (o.kind === 'checker') return o.checker_products?.name || 'Result Checker';
+    const net = o.price_items?.network || o.orders?.network || '';
+    const size = o.price_items?.size || '';
+    return (net || size) ? `${net} ${size}`.trim() : 'Data Bundle';
+  };
+  const checkerCount = orders.filter(isCheckerOrder).length;
+  const filterCounts = {
+    all: orders.length,
+    MTN: orders.filter(o => orderNetworkGroup(o) === 'MTN').length,
+    Telecel: orders.filter(o => orderNetworkGroup(o) === 'Telecel').length,
+    AT: orders.filter(o => orderNetworkGroup(o) === 'AT').length,
+    checker: checkerCount,
+  };
+  const filters = [
+    { value: 'all' as const, label: 'All' },
+    { value: 'MTN' as const, label: 'MTN' },
+    { value: 'Telecel' as const, label: 'Telecel' },
+    { value: 'AT' as const, label: 'AT' },
+    { value: 'checker' as const, label: 'Checkers' },
+  ].filter(filter => filter.value !== 'checker' || checkerCount > 0);
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const visibleOrders = orders.filter(o => {
+    const matchesFilter = orderFilter === 'all'
+      || (orderFilter === 'checker' ? isCheckerOrder(o) : orderNetworkGroup(o) === orderFilter);
+    const matchesSearch = !normalizedSearch
+      || String(o.buyer_phone || '').toLowerCase().includes(normalizedSearch)
+      || String(o.orders?.short_id || '').toLowerCase().includes(normalizedSearch);
+    return matchesFilter && matchesSearch;
+  });
+  const filteredEmptyMessage = normalizedSearch
+    ? 'No orders match your search.'
+    : orderFilter === 'all'
+      ? 'No orders yet.'
+      : orderFilter === 'checker'
+        ? 'No checker orders found.'
+        : `No ${orderFilter} orders found.`;
 
   const formatOrderTimestamp = (value: string) => {
     const date = new Date(value);
@@ -1434,64 +1482,102 @@ function StoreOrdersTab({ storeId }: { storeId: string }) {
         <div className="py-10 text-center text-sm text-muted-foreground">No orders yet.</div>
       ) : (
         <>
-          <div className="space-y-2 md:hidden">
-            {orders.map((o: any) => {
-              const profit = Number(o.profit || 0);
-              return (
-                <article key={o.id} className="rounded-xl border bg-background p-3.5 shadow-sm">
-                  <div className="flex items-start justify-between gap-3">
-                    <p className="min-w-0 flex-1 truncate text-sm font-semibold" title={productLabel(o)}>
-                      {productLabel(o)}
-                    </p>
-                    <div className="shrink-0"><StatusBadge status={o.status} /></div>
-                  </div>
-                  <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-                    <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-                      <Phone className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{o.buyer_phone || 'Buyer phone unavailable'}</span>
-                    </span>
-                    <span className="shrink-0 whitespace-nowrap text-muted-foreground">
-                      {formatOrderTimestamp(o.created_at)}
-                    </span>
-                  </div>
-                  <div className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5">
-                    <span className="text-xs text-muted-foreground">
-                      Paid <span className="font-semibold text-foreground">{formatGHS(Number(o.amount_paid || 0))}</span>
-                    </span>
-                    <span className={`font-mono text-xs font-semibold ${profit < 0 ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                      {profit >= 0 ? '+' : '−'}{formatGHS(Math.abs(profit))} profit
-                    </span>
-                  </div>
-                </article>
-              );
-            })}
+          <div className="mb-3 space-y-2.5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                type="search"
+                value={searchQuery}
+                onChange={event => setSearchQuery(event.target.value)}
+                placeholder="Search by phone or Order ID..."
+                aria-label="Search orders by phone or order ID"
+                className="h-9 pl-9 text-sm"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {filters.map(filter => (
+                <button
+                  key={filter.value}
+                  type="button"
+                  aria-pressed={orderFilter === filter.value}
+                  onClick={() => setOrderFilter(filter.value)}
+                  className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                    orderFilter === filter.value
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-muted/50 text-muted-foreground hover:bg-muted'
+                  }`}
+                >
+                  {filter.label} ({filterCounts[filter.value]})
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="hidden overflow-x-auto md:block">
-            <Table className="min-w-[720px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="whitespace-nowrap px-4">Date</TableHead>
-                  <TableHead className="px-4">Product</TableHead>
-                  <TableHead className="px-4">Buyer</TableHead>
-                  <TableHead className="whitespace-nowrap px-4">Paid</TableHead>
-                  <TableHead className="whitespace-nowrap px-4">Profit</TableHead>
-                  <TableHead className="px-4">Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {orders.map((o: any) => (
-                  <TableRow key={o.id}>
-                    <TableCell className="whitespace-nowrap px-4 text-xs">{formatOrderTimestamp(o.created_at)}</TableCell>
-                    <TableCell className="px-4 text-xs">{productLabel(o)}</TableCell>
-                    <TableCell className="whitespace-nowrap px-4 text-xs">{o.buyer_phone || '—'}</TableCell>
-                    <TableCell className="whitespace-nowrap px-4">{formatGHS(Number(o.amount_paid || 0))}</TableCell>
-                    <TableCell className="whitespace-nowrap px-4 text-emerald-600 dark:text-emerald-400">{formatGHS(Number(o.profit || 0))}</TableCell>
-                    <TableCell className="px-4"><StatusBadge status={o.status} /></TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          {visibleOrders.length === 0 ? (
+            <div className="rounded-xl border border-dashed py-10 text-center text-sm text-muted-foreground">
+              {filteredEmptyMessage}
+            </div>
+          ) : (
+            <>
+              <div className="space-y-2 md:hidden">
+                {visibleOrders.map((o: any) => {
+                  const profit = Number(o.profit || 0);
+                  return (
+                    <article key={o.id} className="rounded-xl border bg-background p-3.5 shadow-sm">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="min-w-0 flex-1 truncate text-sm font-semibold" title={productLabel(o)}>
+                          {productLabel(o)}
+                        </p>
+                        <div className="shrink-0"><StatusBadge status={o.status} /></div>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+                        <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                          <Phone className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{o.buyer_phone || 'Buyer phone unavailable'}</span>
+                        </span>
+                        <span className="shrink-0 whitespace-nowrap text-muted-foreground">
+                          {formatOrderTimestamp(o.created_at)}
+                        </span>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5">
+                        <span className="text-xs text-muted-foreground">
+                          Paid <span className="font-semibold text-foreground">{formatGHS(Number(o.amount_paid || 0))}</span>
+                        </span>
+                        <span className={`font-mono text-xs font-semibold ${profit < 0 ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                          {profit >= 0 ? '+' : '−'}{formatGHS(Math.abs(profit))} profit
+                        </span>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+              <div className="hidden overflow-x-auto md:block">
+                <Table className="min-w-[720px]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="whitespace-nowrap px-4">Date</TableHead>
+                      <TableHead className="px-4">Product</TableHead>
+                      <TableHead className="px-4">Buyer</TableHead>
+                      <TableHead className="whitespace-nowrap px-4">Paid</TableHead>
+                      <TableHead className="whitespace-nowrap px-4">Profit</TableHead>
+                      <TableHead className="px-4">Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {visibleOrders.map((o: any) => (
+                      <TableRow key={o.id}>
+                        <TableCell className="whitespace-nowrap px-4 text-xs">{formatOrderTimestamp(o.created_at)}</TableCell>
+                        <TableCell className="px-4 text-xs">{productLabel(o)}</TableCell>
+                        <TableCell className="whitespace-nowrap px-4 text-xs">{o.buyer_phone || '—'}</TableCell>
+                        <TableCell className="whitespace-nowrap px-4">{formatGHS(Number(o.amount_paid || 0))}</TableCell>
+                        <TableCell className="whitespace-nowrap px-4 text-emerald-600 dark:text-emerald-400">{formatGHS(Number(o.profit || 0))}</TableCell>
+                        <TableCell className="px-4"><StatusBadge status={o.status} /></TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          )}
         </>
       )}
     </Card>
