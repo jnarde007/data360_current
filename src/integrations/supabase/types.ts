@@ -1093,6 +1093,7 @@ export type Database = {
           iget_api_enabled: boolean
           iget_bundle_type: string
           powertop_api_enabled: boolean
+          powertop_service: string
           singleton: boolean
           switched_at: string | null
           switched_by: string | null
@@ -1102,6 +1103,7 @@ export type Database = {
           iget_api_enabled?: boolean
           iget_bundle_type?: string
           powertop_api_enabled?: boolean
+          powertop_service?: string
           singleton?: boolean
           switched_at?: string | null
           switched_by?: string | null
@@ -1111,6 +1113,7 @@ export type Database = {
           iget_api_enabled?: boolean
           iget_bundle_type?: string
           powertop_api_enabled?: boolean
+          powertop_service?: string
           singleton?: boolean
           switched_at?: string | null
           switched_by?: string | null

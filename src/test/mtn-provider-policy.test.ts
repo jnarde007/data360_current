@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { resolveMtnProvider, validateMtnIgetPurchase, mapIgetStatus, mustHoldMtnSubmission, capacitiesFromCatalog } from '../../supabase/functions/_shared/mtn-provider-policy';
+import {
+  resolveMtnProvider,
+  validateMtnIgetPurchase,
+  mapIgetStatus,
+  mustHoldMtnSubmission,
+  capacitiesFromCatalog,
+  matchPowerTopPackage,
+} from '../../supabase/functions/_shared/mtn-provider-policy';
 
 describe('MTN provider safeguards', () => {
   it('uses the saved PowerTop provider, not a later selection', () => {
@@ -54,7 +61,22 @@ describe('MTN provider safeguards', () => {
   it('holds orders with provider order IDs even without a reference', () => {
     expect(mustHoldMtnSubmission({ provider_order_id: 'provider-order-123' })).toBe(true);
   });
+  it('holds orders with a provider submission reference', () => {
+    expect(mustHoldMtnSubmission({ provider_submission_reference: 'submission-123' })).toBe(true);
+  });
   it('allows only a fresh submission without provider evidence', () => {
     expect(mustHoldMtnSubmission({})).toBe(false);
+  });
+  it('matches PowerTop packages by service and exact capacity', () => {
+    expect(matchPowerTopPackage([
+      { package_id: 'wrong-service', service: 'mtn2', data_mb: 1000 },
+      { package_id: 'wrong-size', service: 'mtn1', data_mb: 2000 },
+      { package_id: 'match', service: 'MTN 1', data_mb: 1000 },
+    ], 'mtn1', 1)?.package_id).toBe('match');
+  });
+  it('does not accept an ambiguous size substring from another capacity', () => {
+    expect(matchPowerTopPackage([
+      { package_id: '11gb', service: 'mtn1', name: 'MTN 11GB' },
+    ], 'mtn1', 1)).toBeNull();
   });
 });

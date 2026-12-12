@@ -22,6 +22,48 @@ export type MtnProviderName = typeof MTN_PROVIDERS[number];
 export const MTN_IGET_BUNDLE_TYPES = ['mtnup2u', 'mtn-justforu', 'mtn-fibre'] as const;
 
 export const POWER_GH_PROVIDER_NAMES = ['PowerTop', 'POWER GH TOP', 'powergh.top'] as const;
+export const POWER_TOP_SERVICES = ['mtn1', 'mtn2', 'mtn3'] as const;
+export type PowerTopService = typeof POWER_TOP_SERVICES[number];
+
+export interface PowerTopCatalogPackage {
+  package_id?: string | number | null;
+  service?: string | null;
+  network?: string | null;
+  data_mb?: number | string | null;
+  name?: string | null;
+  package_name?: string | null;
+  size?: string | null;
+}
+
+export function isPowerTopService(value: string): value is PowerTopService {
+  return POWER_TOP_SERVICES.some(service => service === value);
+}
+
+export function matchPowerTopPackage(
+  packages: readonly PowerTopCatalogPackage[],
+  service: PowerTopService,
+  capacityGb: number,
+): PowerTopCatalogPackage | null {
+  const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const targetMb = [Math.round(capacityGb * 1000), Math.round(capacityGb * 1024)];
+
+  return packages.find(item => {
+    if (item.package_id === null || item.package_id === undefined || String(item.package_id).trim() === '') return false;
+    if (![item.service, item.network].some(value => value && normalize(value) === normalize(service))) return false;
+
+    if (item.data_mb !== null && item.data_mb !== undefined && String(item.data_mb).trim() !== '') {
+      const dataMb = Number(item.data_mb);
+      if (Number.isFinite(dataMb)) return targetMb.includes(Math.round(dataMb));
+    }
+
+    const labels = [item.name, item.package_name, item.size, typeof item.data_mb === 'string' ? item.data_mb : null]
+      .filter((value): value is string => Boolean(value));
+    return labels.some(label => {
+      const match = label.match(/(?:^|[^0-9])(\d+(?:\.\d+)?)\s*GB(?:$|[^A-Z0-9])/i);
+      return match !== null && Number(match[1]) === capacityGb;
+    });
+  }) ?? null;
+}
 
 export function isPowerGhProvider(providerName: string | null | undefined): boolean {
   return POWER_GH_PROVIDER_NAMES.some(name => name === providerName);
@@ -78,10 +120,17 @@ export function validateMtnIgetPurchase(phone: string, capacity: number, bundleT
 }
 
 export function mustHoldMtnSubmission(order: {
+  provider_submission_reference?: string | null;
   provider_submission_started_at?: string | null;
   provider_submission_uncertain?: boolean | null;
   provider_reference?: string | null;
   provider_order_id?: string | null;
 }) {
-  return Boolean(order.provider_submission_started_at || order.provider_submission_uncertain || order.provider_reference || order.provider_order_id);
+  return Boolean(
+    order.provider_submission_reference ||
+    order.provider_submission_started_at ||
+    order.provider_submission_uncertain ||
+    order.provider_reference ||
+    order.provider_order_id
+  );
 }

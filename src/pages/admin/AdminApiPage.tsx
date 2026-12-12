@@ -29,7 +29,14 @@ interface MtnManagement {
   powertop_api_enabled: boolean;
   iget_api_enabled: boolean;
   delivery_mode: string;
+  powertop_service: string;
   iget_bundle_type: string;
+}
+
+type PowerTopService = 'mtn1' | 'mtn2' | 'mtn3';
+
+function isPowerTopService(value: string): value is PowerTopService {
+  return value === 'mtn1' || value === 'mtn2' || value === 'mtn3';
 }
 
 type PendingMtnChange = { provider: 'PowerTop' | 'iGet' | 'Manual'; label: string } | null;
@@ -47,7 +54,7 @@ export default function AdminApiPage() {
   // MTN multi-provider state (Power Top vs iGet vs Manual)
   const [mtnMgmt, setMtnMgmt] = useState<MtnManagement | null>(null);
   const [mtnBundleType, setMtnBundleType] = useState('mtnup2u');
-  const [powerghTier, setPowerghTier] = useState('mtn1');
+  const [powertopService, setPowertopService] = useState<PowerTopService>('mtn1');
   const [savingMtn, setSavingMtn] = useState(false);
   const [pendingMtnChange, setPendingMtnChange] = useState<PendingMtnChange>(null);
 
@@ -97,6 +104,7 @@ export default function AdminApiPage() {
       const state = data as unknown as MtnManagement;
       setMtnMgmt(state);
       if (state.iget_bundle_type) setMtnBundleType(state.iget_bundle_type);
+      if (isPowerTopService(state.powertop_service)) setPowertopService(state.powertop_service);
     } catch (error) {
       toast({ title: 'Unable to load MTN provider settings', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
     }
@@ -181,11 +189,14 @@ export default function AdminApiPage() {
     try {
       const { data, error } = await supabase.rpc('admin_switch_mtn_provider', {
         p_provider: pendingMtnChange.provider,
-        p_bundle_type: mtnBundleType,
+        p_bundle_type: pendingMtnChange.provider === 'PowerTop' ? powertopService : mtnBundleType,
         p_expected_provider: currentMtnProvider,
       });
       if (error) throw error;
-      setMtnMgmt(data as unknown as MtnManagement);
+      const state = data as unknown as MtnManagement;
+      setMtnMgmt(state);
+      if (state.iget_bundle_type) setMtnBundleType(state.iget_bundle_type);
+      if (isPowerTopService(state.powertop_service)) setPowertopService(state.powertop_service);
       toast({
         title: 'MTN delivery provider updated',
         description: `Active provider: ${pendingMtnChange.label}. Applies to new orders.`,
@@ -203,6 +214,32 @@ export default function AdminApiPage() {
     }
   };
 
+  const savePowerTopService = async () => {
+    if (savingMtn) return;
+    setSavingMtn(true);
+    try {
+      const { data, error } = await supabase.rpc('admin_switch_mtn_provider', {
+        p_provider: 'PowerTop',
+        p_bundle_type: powertopService,
+        p_expected_provider: currentMtnProvider,
+      });
+      if (error) throw error;
+      const state = data as unknown as MtnManagement;
+      setMtnMgmt(state);
+      if (state.iget_bundle_type) setMtnBundleType(state.iget_bundle_type);
+      if (isPowerTopService(state.powertop_service)) setPowertopService(state.powertop_service);
+      toast({ title: 'Power Top service saved', description: 'PowerTop is active for new MTN orders.', variant: 'success' });
+    } catch (error) {
+      toast({
+        title: 'Power Top service was not saved',
+        description: error instanceof Error ? error.message : 'Please try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setSavingMtn(false);
+    }
+  };
+
   const saveMtnBundleType = async (newType: string) => {
     setMtnBundleType(newType);
     try {
@@ -212,7 +249,9 @@ export default function AdminApiPage() {
         p_expected_provider: currentMtnProvider,
       });
       if (error) throw error;
-      setMtnMgmt(data as unknown as MtnManagement);
+      const state = data as unknown as MtnManagement;
+      setMtnMgmt(state);
+      if (isPowerTopService(state.powertop_service)) setPowertopService(state.powertop_service);
       toast({ title: 'Saved automatically', description: `iGet bundle type set to ${newType}`, variant: 'success' });
     } catch (err: any) {
       toast({ title: 'Auto-save failed', description: err?.message, variant: 'destructive' });
@@ -366,7 +405,7 @@ export default function AdminApiPage() {
                     {/* 3-way Clean Provider Selector Pill Grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       {[
-                        { id: 'PowerTop', label: 'PowerTop', sub: `Tier ${powerghTier} (powergh.top)` },
+                        { id: 'PowerTop', label: 'PowerTop', sub: `Service ${powertopService} (powergh.top)` },
                         { id: 'iGet', label: 'iGet', sub: `${mtnBundleType} (UP2U)` },
                         { id: 'Manual', label: 'Manual', sub: 'All APIs OFF' },
                       ].map(p => {
@@ -394,21 +433,6 @@ export default function AdminApiPage() {
                         );
                       })}
                     </div>
-
-                    {/* Sub-tier selector depending on active provider */}
-                    {currentMtnProvider === 'PowerTop' && (
-                      <div className="mt-2 p-3 rounded-xl bg-muted/40 border border-border/50 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs text-muted-foreground">PowerTop Service Tier:</span>
-                        <Select value={powerghTier} onValueChange={(val) => setPowerghTier(val)}>
-                          <SelectTrigger className="w-[180px] h-8 text-xs font-mono"><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="mtn1">mtn1 (Tier 1)</SelectItem>
-                            <SelectItem value="mtn2">mtn2 (Tier 2)</SelectItem>
-                            <SelectItem value="mtn3">mtn3 (Tier 3)</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    )}
 
                     {currentMtnProvider === 'iGet' && (
                       <div className="mt-2 p-3 rounded-xl bg-muted/40 border border-border/50 flex flex-wrap items-center justify-between gap-2">
@@ -507,6 +531,22 @@ export default function AdminApiPage() {
                             />
                           </div>
                           <div>
+                            <Label className="text-[11px]">Service Type</Label>
+                            <Select
+                              value={powertopService}
+                              onValueChange={value => {
+                                if (isPowerTopService(value)) setPowertopService(value);
+                              }}
+                            >
+                              <SelectTrigger className="mt-1 h-8 text-xs font-mono"><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="mtn1">MTN 1 (mtn1)</SelectItem>
+                                <SelectItem value="mtn2">MTN 2 (mtn2)</SelectItem>
+                                <SelectItem value="mtn3">MTN 3 (mtn3)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div>
                             <Label className="text-[11px]">Provider Name</Label>
                             <Input value="PowerTop" readOnly className="mt-1 font-mono text-xs h-8" />
                           </div>
@@ -531,12 +571,22 @@ export default function AdminApiPage() {
                           </div>
                           <Button
                             size="sm"
+                            onClick={savePowerTopService}
+                            disabled={savingMtn}
+                            className="w-full h-8 text-xs gap-1.5"
+                          >
+                            {savingMtn && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                            Save Power Top Service
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
                             onClick={() => saveConfig(mtnConfig)}
                             disabled={saving === mtnConfig.id}
                             className="w-full h-8 text-xs gap-1.5"
                           >
                             {saving === mtnConfig.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                            Save PowerTop Settings
+                            Save PowerTop API Settings
                           </Button>
                         </div>
                       )}
