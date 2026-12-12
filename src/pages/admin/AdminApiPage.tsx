@@ -447,6 +447,36 @@ export default function AdminApiPage() {
                         </Select>
                       </div>
                     )}
+
+                    {currentMtnProvider === 'PowerTop' && (
+                      <div className="mt-2 p-3 rounded-xl bg-muted/40 border border-border/50 flex flex-wrap items-end justify-between gap-3">
+                        <div className="space-y-1">
+                          <Label className="text-xs text-muted-foreground">PowerTop Service Type</Label>
+                          <Select
+                            value={powertopService}
+                            onValueChange={value => {
+                              if (isPowerTopService(value)) setPowertopService(value);
+                            }}
+                          >
+                            <SelectTrigger className="w-[180px] h-8 text-xs font-mono"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="mtn1">MTN 1 (mtn1)</SelectItem>
+                              <SelectItem value="mtn2">MTN 2 (mtn2)</SelectItem>
+                              <SelectItem value="mtn3">MTN 3 (mtn3)</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <Button
+                          size="sm"
+                          onClick={savePowerTopService}
+                          disabled={savingMtn}
+                          className="h-8 text-xs gap-1.5"
+                        >
+                          {savingMtn && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          Save Power Top Service
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -531,22 +561,6 @@ export default function AdminApiPage() {
                             />
                           </div>
                           <div>
-                            <Label className="text-[11px]">Service Type</Label>
-                            <Select
-                              value={powertopService}
-                              onValueChange={value => {
-                                if (isPowerTopService(value)) setPowertopService(value);
-                              }}
-                            >
-                              <SelectTrigger className="mt-1 h-8 text-xs font-mono"><SelectValue /></SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="mtn1">MTN 1 (mtn1)</SelectItem>
-                                <SelectItem value="mtn2">MTN 2 (mtn2)</SelectItem>
-                                <SelectItem value="mtn3">MTN 3 (mtn3)</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
-                          <div>
                             <Label className="text-[11px]">Provider Name</Label>
                             <Input value="PowerTop" readOnly className="mt-1 font-mono text-xs h-8" />
                           </div>
@@ -569,15 +583,6 @@ export default function AdminApiPage() {
                               </button>
                             </div>
                           </div>
-                          <Button
-                            size="sm"
-                            onClick={savePowerTopService}
-                            disabled={savingMtn}
-                            className="w-full h-8 text-xs gap-1.5"
-                          >
-                            {savingMtn && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                            Save Power Top Service
-                          </Button>
                           <Button
                             size="sm"
                             variant="outline"
