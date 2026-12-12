@@ -1268,12 +1268,17 @@ function StoreProductsTab({ storeId }: { storeId: string }) {
           </Tabs>
 
 
-          <div className="overflow-x-auto">
+          <div className="space-y-2.5 md:hidden">
+            {networkRows.length === 0
+              ? <div className="rounded-2xl border border-dashed py-6 text-center text-xs text-muted-foreground">No bundles available for {network}.</div>
+              : networkRows.map(r => <DraftRowView key={r.key} row={r} onChange={(p) => updateRow(r.key, p)} variant="mobile" />)}
+          </div>
+          <div className="hidden overflow-x-auto md:block">
             <Table>
               <TableHeader><TableRow><TableHead>Size</TableHead><TableHead>Base Price</TableHead><TableHead>Your Price (GHS)</TableHead><TableHead>Profit</TableHead><TableHead>Active</TableHead></TableRow></TableHeader>
               <TableBody>
-                {networkRows.length === 0 && <TableRow><TableCell colSpan={5} className="text-center text-xs text-muted-foreground py-6">No bundles available for {network}.</TableCell></TableRow>}
-                {networkRows.map(r => <DraftRowView key={r.key} row={r} onChange={(p) => updateRow(r.key, p)} />)}
+                {networkRows.length === 0 && <TableRow><TableCell colSpan={5} className="py-6 text-center text-xs text-muted-foreground">No bundles available for {network}.</TableCell></TableRow>}
+                {networkRows.map(r => <DraftRowView key={r.key} row={r} onChange={(p) => updateRow(r.key, p)} variant="desktop" />)}
               </TableBody>
             </Table>
           </div>
@@ -1281,18 +1286,25 @@ function StoreProductsTab({ storeId }: { storeId: string }) {
       )}
 
       {tab === 'checker' && (
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Exam</TableHead><TableHead>Base Price</TableHead><TableHead>Your Price (GHS)</TableHead><TableHead>Profit</TableHead><TableHead>Active</TableHead></TableRow></TableHeader>
-            <TableBody>
-              {checkerRows.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-xs text-muted-foreground py-6">No active checker products available.</TableCell></TableRow>}
-              {checkerRows.map(r => <DraftRowView key={r.key} row={r} showLabels onChange={(p) => updateRow(r.key, p)} />)}
-            </TableBody>
-          </Table>
-        </div>
+        <>
+          <div className="space-y-2.5 md:hidden">
+            {checkerRows.length === 0
+              ? <div className="rounded-2xl border border-dashed py-6 text-center text-xs text-muted-foreground">No active checker products available.</div>
+              : checkerRows.map(r => <DraftRowView key={r.key} row={r} showLabels onChange={(p) => updateRow(r.key, p)} variant="mobile" />)}
+          </div>
+          <div className="hidden overflow-x-auto md:block">
+            <Table>
+              <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Exam</TableHead><TableHead>Base Price</TableHead><TableHead>Your Price (GHS)</TableHead><TableHead>Profit</TableHead><TableHead>Active</TableHead></TableRow></TableHeader>
+              <TableBody>
+                {checkerRows.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-xs text-muted-foreground py-6">No active checker products available.</TableCell></TableRow>}
+                {checkerRows.map(r => <DraftRowView key={r.key} row={r} showLabels onChange={(p) => updateRow(r.key, p)} variant="desktop" />)}
+              </TableBody>
+            </Table>
+          </div>
+        </>
       )}
 
-      <div className="sticky bottom-0 mt-4 -mx-4 px-4 py-3 bg-background/95 backdrop-blur border-t flex flex-wrap items-center justify-between gap-3">
+      <div className="sticky bottom-0 z-30 mt-4 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur">
         <p className="text-xs text-muted-foreground">
           {dirtyKeys.length > 0 ? <span className="text-foreground font-semibold">{dirtyKeys.length} unsaved change{dirtyKeys.length > 1 ? 's' : ''}</span> : 'All changes saved'}
         </p>
@@ -1308,30 +1320,88 @@ function StoreProductsTab({ storeId }: { storeId: string }) {
   );
 }
 
-function DraftRowView({ row, onChange, showLabels }: { row: DraftRow; onChange: (patch: Partial<DraftRow>) => void; showLabels?: boolean }) {
+function DraftRowView({ row, onChange, showLabels, variant }: {
+  row: DraftRow;
+  onChange: (patch: Partial<DraftRow>) => void;
+  showLabels?: boolean;
+  variant: 'mobile' | 'desktop';
+}) {
   const priceNum = parseFloat(row.price) || 0;
   const profit = priceNum - row.basePrice;
   const dirty = priceNum !== row.origPrice || row.active !== row.origActive;
   const belowBase = priceNum < row.basePrice;
+  if (variant === 'desktop') {
+    return (
+      <TableRow className={`hidden md:table-row ${dirty ? 'bg-primary/5' : ''}`}>
+        {showLabels && <TableCell>{row.label1}</TableCell>}
+        <TableCell>{row.label2}</TableCell>
+        <TableCell>{formatGHS(row.basePrice)}</TableCell>
+        <TableCell>
+          <Input
+            type="number"
+            step="0.01"
+            value={row.price}
+            onChange={e => onChange({ price: e.target.value })}
+            className={`w-28 ${belowBase ? 'border-destructive' : ''}`}
+          />
+        </TableCell>
+        <TableCell className={profit < 0 ? 'text-destructive' : profit > 0 ? 'text-primary font-semibold' : 'text-muted-foreground'}>
+          {formatGHS(profit)}
+        </TableCell>
+        <TableCell><Switch checked={row.active} onCheckedChange={(v) => onChange({ active: v })} /></TableCell>
+      </TableRow>
+    );
+  }
+
   return (
-    <TableRow className={dirty ? 'bg-primary/5' : ''}>
-      {showLabels && <TableCell>{row.label1}</TableCell>}
-      <TableCell>{showLabels ? row.label2 : row.label2}</TableCell>
-      <TableCell>{formatGHS(row.basePrice)}</TableCell>
-      <TableCell>
-        <Input
-          type="number"
-          step="0.01"
-          value={row.price}
-          onChange={e => onChange({ price: e.target.value })}
-          className={`w-28 ${belowBase ? 'border-destructive' : ''}`}
-        />
-      </TableCell>
-      <TableCell className={profit < 0 ? 'text-destructive' : profit > 0 ? 'text-primary font-semibold' : 'text-muted-foreground'}>
-        {formatGHS(profit)}
-      </TableCell>
-      <TableCell><Switch checked={row.active} onCheckedChange={(v) => onChange({ active: v })} /></TableCell>
-    </TableRow>
+    <div className={`block rounded-2xl border p-3 transition-all md:hidden ${
+      dirty ? 'border-primary/30 bg-primary/5' : 'border-border/60 bg-card'
+    } ${!row.active ? 'opacity-60' : ''}`}>
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-sm font-bold text-foreground">
+            {showLabels ? row.label1 : row.label2 || row.label1}
+          </span>
+          {showLabels && row.label2 && (
+            <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+              {row.label2}
+            </span>
+          )}
+          <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+            Base {formatGHS(row.basePrice)}
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">{row.active ? 'Active' : 'Off'}</span>
+          <Switch checked={row.active} onCheckedChange={(v) => onChange({ active: v })} />
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 border-t border-border/40 pt-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="whitespace-nowrap text-xs text-muted-foreground">Your Price:</span>
+          <div className="relative max-w-[130px] flex-1">
+            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 font-mono text-xs text-muted-foreground">GH₵</span>
+            <Input
+              type="number"
+              step="0.01"
+              value={row.price}
+              onChange={e => onChange({ price: e.target.value })}
+              className={`h-9 pl-10 pr-2 font-mono text-sm ${belowBase ? 'border-destructive text-destructive' : ''}`}
+            />
+          </div>
+        </div>
+        <div className="shrink-0 text-right">
+          <span className={`font-mono text-xs font-semibold ${
+            profit < 0 ? 'text-destructive' : profit > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'
+          }`}>
+            {profit > 0 ? `+${formatGHS(profit)}` : formatGHS(profit)}
+          </span>
+          <p className="text-[10px] text-muted-foreground">profit/sale</p>
+        </div>
+      </div>
+      {belowBase && <p className="mt-1 text-[10px] font-medium text-destructive">Price cannot be lower than base price</p>}
+    </div>
   );
 }
 
