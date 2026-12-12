@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { matchPowerGhOrder } from '../../supabase/functions/_shared/mtn-provider-policy';
+import { isPowerGhProvider, matchPowerGhOrder } from '../../supabase/functions/_shared/mtn-provider-policy';
 
 describe('Power GH order matching', () => {
   const providerOrders = [
     { order_id: 'PT-123', reference: 'store-ref-123', status: 'COMPLETED', phone: '0241234567' },
   ];
+
+  it.each(['PowerTop', 'POWER GH TOP', 'powergh.top'])('recognizes provider name %s', providerName => {
+    expect(isPowerGhProvider(providerName)).toBe(true);
+  });
+
+  it('does not classify Portal-02 as Power GH', () => {
+    expect(isPowerGhProvider('Portal-02')).toBe(false);
+  });
 
   it('matches on the exact provider order ID or reference', () => {
     expect(matchPowerGhOrder({ provider_order_id: 'PT-123' }, providerOrders)).toEqual(providerOrders[0]);

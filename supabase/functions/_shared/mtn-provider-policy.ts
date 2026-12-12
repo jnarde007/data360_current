@@ -21,6 +21,12 @@ export type MtnProviderName = typeof MTN_PROVIDERS[number];
 
 export const MTN_IGET_BUNDLE_TYPES = ['mtnup2u', 'mtn-justforu', 'mtn-fibre'] as const;
 
+export const POWER_GH_PROVIDER_NAMES = ['PowerTop', 'POWER GH TOP', 'powergh.top'] as const;
+
+export function isPowerGhProvider(providerName: string | null | undefined): boolean {
+  return POWER_GH_PROVIDER_NAMES.some(name => name === providerName);
+}
+
 export interface PowerGhOrder {
   order_id?: string | null;
   reference?: string | null;

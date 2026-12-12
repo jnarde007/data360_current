@@ -6,6 +6,7 @@ import {
   mustHoldMtnSubmission,
   validateMtnIgetPurchase,
   capacitiesFromCatalog,
+  isPowerGhProvider,
   mapPowerGhStatus,
   mapPowerConnectStatus,
 } from "../_shared/mtn-provider-policy.ts";
@@ -248,7 +249,7 @@ serve(async (req) => {
         reference: order.short_id,
       };
 
-    } else if (providerName === "POWER GH TOP" || providerName === "PowerTop") {
+    } else if (isPowerGhProvider(providerName)) {
       const apiKey = Deno.env.get("POWERGH_API_KEY") || config?.api_key;
       if (!apiKey) {
         await supabase.from("orders").update({ status: "failed", provider_response: { error: "POWERGH_API_KEY not configured" } }).eq("id", order_id);
@@ -376,7 +377,7 @@ serve(async (req) => {
 
     if (providerRes.ok && (providerData.success || providerData.status === 'processing' || providerData.reference || !providerData.error)) {
       let initialStatus = 'processing';
-      if (providerName === 'POWER GH TOP') {
+      if (isPowerGhProvider(providerName)) {
         initialStatus = mapPowerGhStatus(providerData.data?.status || providerData.status);
       } else if (providerName === 'PowerConnect') {
         initialStatus = mapPowerConnectStatus(providerData.status);

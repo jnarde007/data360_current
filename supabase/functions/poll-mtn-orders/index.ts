@@ -1,5 +1,24 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.98.0";
-import { matchPowerGhOrder, type PowerGhOrder } from "../_shared/mtn-provider-policy.ts";
+import {
+  isPowerGhProvider,
+  matchPowerGhOrder,
+  POWER_GH_PROVIDER_NAMES,
+  type PowerGhOrder,
+} from "../_shared/mtn-provider-policy.ts";
+
+interface InFlightMtnOrder {
+  id: string;
+  short_id: string;
+  network: string;
+  status: string;
+  provider_name: string;
+  provider_reference: string | null;
+  provider_order_id: string | null;
+  customer_id: string | null;
+  bundle_size: string | null;
+  total_amount: number | null;
+  recipient_phone: string | null;
+}
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -48,18 +67,26 @@ Deno.serve(async (req) => {
     if (configRes.error) throw configRes.error;
 
     const config = configRes.data;
-    const powerGhApiKey = config?.api_key || Deno.env.get("POWERTOP_API_KEY") || Deno.env.get("POWERGH_API_KEY") || "";
+    const powerGhApiKey = Deno.env.get("POWERGH_API_KEY") || config?.api_key || Deno.env.get("POWERTOP_API_KEY") || "";
     const baseUrl = (config?.api_base_url || "https://www.powergh.top").replace(/\/+$/, "");
-    const { data: orders, error } = await supabase
-      .from("orders")
-      .select("id, short_id, network, status, provider_name, provider_reference, provider_order_id, customer_id, bundle_size, total_amount, recipient_phone")
-      .eq("network", "MTN")
-      .in("provider_name", ["PowerTop", "POWER GH TOP", "powergh.top", "Portal-02"])
-      .in("status", ["pending", "processing"])
-      .order("created_at", { ascending: true })
-      .limit(100);
+    const orders: InFlightMtnOrder[] = [];
+    const pageSize = 100;
+    for (let from = 0; ; from += pageSize) {
+      const { data: page, error } = await supabase
+        .from("orders")
+        .select("id, short_id, network, status, provider_name, provider_reference, provider_order_id, customer_id, bundle_size, total_amount, recipient_phone")
+        .eq("network", "MTN")
+        .in("provider_name", [...POWER_GH_PROVIDER_NAMES, "Portal-02"])
+        .in("status", ["pending", "processing"])
+        .order("created_at", { ascending: true })
+        .range(from, from + pageSize - 1);
 
-    if (error) throw error;
+      if (error) throw error;
+      if (!page?.length) break;
+      orders.push(...page);
+      if (page.length < pageSize) break;
+    }
+
     if (!orders?.length) {
       return new Response(JSON.stringify({ checked: 0, updated: 0, message: "No in-flight MTN provider orders" }), {
         status: 200,
@@ -67,7 +94,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const powerGhOrders = orders.filter(order => order.provider_name !== "Portal-02");
+    const powerGhOrders = orders.filter(order => isPowerGhProvider(order.provider_name));
     const portalOrders = orders.filter(order => order.provider_name === "Portal-02");
     if (powerGhOrders.length && !powerGhApiKey) {
       throw new Error("Power Top API key is not configured");
@@ -113,7 +140,7 @@ Deno.serve(async (req) => {
         } else {
           const matched = matchPowerGhOrder(order, providerOrders);
           providerResponse = matched;
-          rawStatus = matched?.status?.trim().toUpperCase() || "";
+          rawStatus = extractProviderStatus(matched);
           providerOrderId = matched?.order_id || providerOrderId;
 
           if (!rawStatus) {
