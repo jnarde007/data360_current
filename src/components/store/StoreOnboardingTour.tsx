@@ -212,9 +212,9 @@ export function StoreOnboardingTour({ store, open, onOpenChange, onCompleted, in
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) { persistStep(step); } onOpenChange(o); }}>
-      <DialogContent className="sm:max-w-lg p-0 overflow-hidden gap-0">
+      <DialogContent showCloseButton={false} className="sm:max-w-lg p-0 overflow-hidden gap-0">
         <div className="px-6 pt-6 pb-2">
-          <div className="flex items-center justify-between mb-3 pr-8">
+          <div className="flex items-center justify-between mb-3">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Step {step + 1} of {steps.length}
             </span>
@@ -223,7 +223,7 @@ export function StoreOnboardingTour({ store, open, onOpenChange, onCompleted, in
               onClick={handleSkip}
               className="rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              Skip tour
+              Skip tutorial
             </button>
           </div>
           <Progress value={progressPct} className="h-1.5" />
