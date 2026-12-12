@@ -5,6 +5,7 @@ import {
   mustHoldMtnSubmission,
   isPowerGhProvider,
   isPowerTopService,
+  MTN_IGET_BUNDLE_TYPES,
   matchPowerTopPackage,
   buildPowerTopOrderPayload,
   shouldHoldForManualDelivery,
@@ -279,16 +280,19 @@ serve(async (req) => {
       mtnSettings = data;
     }
 
-    // Admin single re-pin for never-submitted MTN "Manual" orders:
-    // Allows choosing PowerTop or iGet regardless of global auto-dispatch toggles.
+    // Admin can choose a tier for a never-submitted Manual order through the active provider.
     if (isAdminSend && order.network === "MTN" && order.provider_name === "Manual") {
-      if (mustHoldMtnSubmission(order) || (order.provider_routing_version ?? 1) > 1) {
+      const restoreManualOrderStatus = async () => {
         const { error: restoreError } = await supabase
           .from("orders")
           .update({ status: preflightManualMtnStatus || "pending" })
           .eq("id", order_id)
           .eq("status", "submitting");
         if (restoreError) console.error("Could not restore MTN order status:", restoreError);
+      };
+
+      if (mustHoldMtnSubmission(order) || (order.provider_routing_version ?? 1) > 1) {
+        await restoreManualOrderStatus();
 
         return new Response(
           JSON.stringify({ error: "This MTN order already has submission evidence or has already been re-pinned once." }),
@@ -298,12 +302,7 @@ serve(async (req) => {
 
       const chosenProvider = canonicalMtnProvider(requestedAdminProvider);
       if (!chosenProvider) {
-        const { error: restoreError } = await supabase
-          .from("orders")
-          .update({ status: preflightManualMtnStatus || "pending" })
-          .eq("id", order_id)
-          .eq("status", "submitting");
-        if (restoreError) console.error("Could not restore MTN order status:", restoreError);
+        await restoreManualOrderStatus();
 
         return new Response(
           JSON.stringify({ error: "Select PowerTop or iGet in the Send to API dialog for Manual MTN orders." }),
@@ -311,11 +310,33 @@ serve(async (req) => {
         );
       }
 
+      const activeProvider = mtnSettings?.powertop_api_enabled
+        ? "PowerTop"
+        : mtnSettings?.iget_api_enabled
+          ? "iGet"
+          : null;
+      if (chosenProvider !== activeProvider) {
+        await restoreManualOrderStatus();
+        return new Response(
+          JSON.stringify({ error: "The selected MTN provider is not enabled. Enable it before sending this order." }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
       const savedPowerTopService = mtnSettings?.powertop_service || "";
       const candidatePowerTopService = requestedPowerTopService || overrideBundleType || savedPowerTopService || "mtn1";
-      const bundleType = chosenProvider === "PowerTop"
-        ? (isPowerTopService(candidatePowerTopService) ? candidatePowerTopService : "mtn1")
-        : (overrideBundleType || mtnSettings?.iget_bundle_type || "mtnup2u");
+      const candidateIgetBundleType = overrideBundleType || mtnSettings?.iget_bundle_type || "mtnup2u";
+      if (
+        (chosenProvider === "PowerTop" && !isPowerTopService(candidatePowerTopService))
+        || (chosenProvider === "iGet" && !MTN_IGET_BUNDLE_TYPES.some(bundleType => bundleType === candidateIgetBundleType))
+      ) {
+        await restoreManualOrderStatus();
+        return new Response(
+          JSON.stringify({ error: "The selected MTN service tier is invalid." }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      const bundleType = chosenProvider === "PowerTop" ? candidatePowerTopService : candidateIgetBundleType;
 
       const { data: repinnedOrder, error: repinError } = await supabase
         .from("orders")
@@ -323,6 +344,7 @@ serve(async (req) => {
           delivery_mode: "api",
           provider_name: chosenProvider,
           provider_bundle_type: bundleType,
+          provider_routing_version: 1,
         })
         .eq("id", order_id)
         .eq("provider_name", "Manual")
@@ -331,12 +353,7 @@ serve(async (req) => {
 
       if (repinError || !repinnedOrder) {
         console.error("MTN manual order re-pin failed:", repinError);
-        const { error: restoreError } = await supabase
-          .from("orders")
-          .update({ status: preflightManualMtnStatus || "pending" })
-          .eq("id", order_id)
-          .eq("status", "submitting");
-        if (restoreError) console.error("Could not restore MTN order after failed re-pin:", restoreError);
+        await restoreManualOrderStatus();
 
         return new Response(
           JSON.stringify({ error: repinError?.message || "MTN order could not be re-pinned." }),

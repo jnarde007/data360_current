@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
+import { invokeAdminFunction } from '@/lib/admin-functions';
 import { useRealtimeRefresh } from '@/hooks/use-realtime-refresh';
 import { DateFilter, filterByDate, type DatePreset } from '@/components/DateFilter';
 import { Pagination } from '@/components/Pagination';
@@ -287,13 +288,11 @@ export default function AdminOrdersPage() {
       if (targetOrderForSend.delivery_mode !== 'api') {
         await supabase.from('orders').update({ status: 'pending' }).eq('id', id);
       }
-      const { data, error } = await supabase.functions.invoke('deliver-order', {
-        body: {
-          order_id: id,
-          admin_send: true,
-          provider_override: provider,
-          bundle_type: bundleType,
-        },
+      const { data, error } = await invokeAdminFunction('deliver-order', {
+        order_id: id,
+        admin_send: true,
+        provider_override: provider,
+        bundle_type: bundleType,
       });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);

@@ -190,6 +190,13 @@
       "when": 1797077333570,
       "tag": "0026_fix_store_wallet_rpc_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797080681576,
+      "tag": "0027_allow_selected_mtn_admin_service",
+      "breakpoints": true
     }
   ]
 }
