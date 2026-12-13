@@ -3,6 +3,10 @@ import {
   isPowerGhProvider,
   matchPowerGhOrder,
   POWER_GH_PROVIDER_NAMES,
+  extractPowerGhOrders,
+  extractPowerGhOrderId,
+  extractPowerGhStatus,
+  mapPowerGhPollingStatus,
   normalizePowerGhBaseUrl,
   type PowerGhOrder,
 } from "../_shared/mtn-provider-policy.ts";
@@ -26,24 +30,6 @@ const corsHeaders = {
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
-
-function extractProviderStatus(data: any): string {
-  return String(
-    data?.status ||
-    data?.order?.status ||
-    data?.data?.status ||
-    data?.data?.order?.status ||
-    "",
-  ).trim().toUpperCase();
-}
-
-function mapProviderStatus(status: string): string | null {
-  if (["FULFILLED", "COMPLETED", "DELIVERED", "SUCCESS"].includes(status)) return "delivered";
-  if (["FAILED", "CANCELLED"].includes(status)) return "failed";
-  if (["REFUNDED", "REFUND", "REVERSED"].includes(status)) return "refunded";
-  if (["PROCESSING", "PENDING", "PAID"].includes(status)) return "processing";
-  return null;
-}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -107,9 +93,7 @@ Deno.serve(async (req) => {
       });
       if (!response.ok) throw new Error(`Power GH order list failed with HTTP ${response.status}`);
       const ptData = await response.json();
-      providerOrders = Array.isArray(ptData?.orders)
-        ? ptData.orders
-        : Array.isArray(ptData?.data) ? ptData.data : [];
+      providerOrders = extractPowerGhOrders(ptData);
     }
 
     let updated = 0;
@@ -123,32 +107,46 @@ Deno.serve(async (req) => {
 
         const matched = matchPowerGhOrder(order, providerOrders);
         providerResponse = matched;
-        rawStatus = extractProviderStatus(matched);
-        providerOrderId = matched?.order_id || providerOrderId;
+        rawStatus = extractPowerGhStatus(matched);
+        providerOrderId = extractPowerGhOrderId(matched) || providerOrderId;
 
         if (!rawStatus) {
-          const orderReference = order.provider_order_id || order.provider_reference;
-          if (!orderReference) {
-            results.push({ short_id: order.short_id, changed: false, reason: "missing_provider_reference" });
+          if (!providerOrderId) {
+            results.push({ short_id: order.short_id, changed: false, reason: "missing_provider_order_id" });
             continue;
           }
 
-          const response = await fetch(`${baseUrl}/api/v1/orders/${encodeURIComponent(orderReference)}`, {
+          const response = await fetch(`${baseUrl}/api/v1/orders/${encodeURIComponent(providerOrderId)}`, {
             headers: { Authorization: `Bearer ${powerGhApiKey}` },
           });
           if (!response.ok) throw new Error(`PowerTop status check failed with HTTP ${response.status}`);
           providerResponse = await response.json();
-          rawStatus = extractProviderStatus(providerResponse);
-          providerOrderId = providerResponse?.order_id || providerResponse?.data?.order_id || providerOrderId;
+          rawStatus = extractPowerGhStatus(providerResponse);
+          providerOrderId = extractPowerGhOrderId(providerResponse) || providerOrderId;
         }
 
-        const newStatus = mapProviderStatus(rawStatus);
-        if (!newStatus || newStatus === order.status) {
-          results.push({ short_id: order.short_id, status: rawStatus || "unknown", changed: false });
+        const mappedStatus = mapPowerGhPollingStatus(rawStatus);
+        const newStatus = mappedStatus || "processing";
+        if (!mappedStatus) {
+          console.warn("Unknown PowerTop status; keeping the order in processing", {
+            short_id: order.short_id,
+            provider_order_id: providerOrderId,
+            status: rawStatus || "UNKNOWN",
+          });
+        }
+
+        const providerIdChanged = Boolean(providerOrderId && providerOrderId !== order.provider_order_id);
+        if (newStatus === order.status && !providerIdChanged) {
+          results.push({
+            short_id: order.short_id,
+            status: rawStatus || "UNKNOWN",
+            changed: false,
+            reason: mappedStatus ? "status_unchanged" : "unknown_provider_status",
+          });
           continue;
         }
 
-        if (newStatus === "refunded") {
+        if (mappedStatus === "refunded") {
           const { data: refundResult, error: refundError } = await supabase.functions.invoke("process-order-refund", {
             body: {
               order_id: order.id,
@@ -186,7 +184,7 @@ Deno.serve(async (req) => {
         updated++;
         results.push({ short_id: order.short_id, from: order.status, to: newStatus, provider_order_id: providerOrderId });
 
-        if (newStatus === "delivered" && order.customer_id) {
+        if (mappedStatus === "delivered" && order.customer_id) {
           try {
             const emailResponse = await fetch(`${supabaseUrl}/functions/v1/send-transactional-email`, {
               method: "POST",

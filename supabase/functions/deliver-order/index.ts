@@ -1,4 +1,4 @@
-﻿import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { resolveIgetConfig } from "../_shared/iget-config.ts";
 import {
@@ -10,6 +10,9 @@ import {
   buildPowerTopOrderPayload,
   shouldHoldForManualDelivery,
   type PowerTopCatalogPackage,
+  extractPowerGhOrderId,
+  extractPowerGhReference,
+  extractPowerGhStatus,
   mapPowerGhStatus,
   normalizePowerGhBaseUrl,
 } from "../_shared/mtn-provider-policy.ts";
@@ -636,24 +639,41 @@ serve(async (req) => {
     if (providerRes.ok && (providerData.success || providerData.status === "processing" || providerData.reference || !providerData.error)) {
       let initialStatus = "processing";
       if (isPowerGhProvider(providerName)) {
-        initialStatus = mapPowerGhStatus(providerData.data?.status || providerData.status);
+        initialStatus = mapPowerGhStatus(extractPowerGhStatus(providerData));
       } else if (providerName === "iGet") {
         const rawStatus = providerData.data?.order?.status || providerData.status;
         initialStatus = (rawStatus || "").toLowerCase() === "completed" ? "delivered" : "processing";
       }
 
-      const orderRef = providerData.reference || providerData.data?.order?.orderReference || providerData.data?.order_id || providerData.orderId || "";
-      const orderIdVal = String(providerData.order_id || providerData.data?.order_id || providerData.data?.order?.id || providerData.data?.id || providerData.orderId || orderRef);
+      const isPowerTopOrder = isPowerGhProvider(providerName);
+      const orderRef = isPowerTopOrder
+        ? extractPowerGhReference(providerData, order.short_id) || ""
+        : providerData.reference || providerData.data?.order?.orderReference || providerData.data?.order_id || providerData.orderId || "";
+      const orderIdVal = isPowerTopOrder
+        ? extractPowerGhOrderId(providerData)
+        : String(providerData.order_id || providerData.data?.order_id || providerData.data?.order?.id || providerData.data?.id || providerData.orderId || orderRef);
 
-      await supabase.from("orders").update({
+      const { data: savedOrder, error: saveOrderError } = await supabase.from("orders").update({
         status: initialStatus,
         delivery_mode: "api",
         provider_name: providerName,
         provider_order_id: orderIdVal,
-        provider_reference: orderRef,
+        provider_reference: orderRef || null,
         provider_response: providerData,
         provider_submission_uncertain: false,
-      }).eq("id", order_id);
+      }).eq("id", order_id).select("id").maybeSingle();
+
+      if (saveOrderError || !savedOrder) {
+        console.error("Provider accepted an order but DATA360 could not persist its response", {
+          order_id,
+          provider_order_id: orderIdVal,
+          error: saveOrderError?.message || "Order row was not updated",
+        });
+        return new Response(
+          JSON.stringify({ success: false, error: "Provider accepted the order but local status could not be saved; manual reconciliation is required." }),
+          { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
 
       return new Response(
         JSON.stringify({ success: true, mode: "api", provider: providerName, reference: orderRef }),

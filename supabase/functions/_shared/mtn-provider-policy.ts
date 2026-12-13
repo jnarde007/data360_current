@@ -115,26 +115,74 @@ export interface PowerGhOrder {
   status?: string | null;
 }
 
+export function extractPowerGhOrders(response: unknown): PowerGhOrder[] {
+  if (!response || typeof response !== 'object' || Array.isArray(response)) return [];
+  const orders = (response as Record<string, unknown>).orders;
+  if (!Array.isArray(orders)) return [];
+
+  return orders.flatMap((item): PowerGhOrder[] => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+    const record = item as Record<string, unknown>;
+    return [{
+      order_id: typeof record.order_id === 'string' ? record.order_id : null,
+      reference: typeof record.reference === 'string' ? record.reference : null,
+      status: typeof record.status === 'string' ? record.status : null,
+    }];
+  });
+}
+
+export function extractPowerGhOrderId(response: unknown): string | null {
+  if (!response || typeof response !== 'object' || Array.isArray(response)) return null;
+  const orderId = (response as Record<string, unknown>).order_id;
+  return typeof orderId === 'string' && orderId.trim() ? orderId.trim() : null;
+}
+
+export function extractPowerGhReference(
+  response: unknown,
+  submittedReference?: string | null,
+): string | null {
+  if (response && typeof response === 'object' && !Array.isArray(response)) {
+    const reference = (response as Record<string, unknown>).reference;
+    if (typeof reference === 'string' && reference.trim()) return reference.trim();
+  }
+  return submittedReference?.trim() || null;
+}
+
+export function extractPowerGhStatus(response: unknown): string {
+  if (!response || typeof response !== 'object' || Array.isArray(response)) return '';
+  const status = (response as Record<string, unknown>).status;
+  return typeof status === 'string' ? status.trim().toUpperCase() : '';
+}
+
 export function matchPowerGhOrder(
   order: { provider_order_id?: string | null; provider_reference?: string | null; short_id?: string | null },
   providerOrders: readonly PowerGhOrder[],
 ): PowerGhOrder | null {
-  const references = new Set([order.provider_reference, order.short_id].filter(
-    (reference): reference is string => Boolean(reference),
-  ));
-
-  return providerOrders.find(providerOrder =>
-    Boolean(order.provider_order_id && providerOrder.order_id === order.provider_order_id) ||
-    Boolean(providerOrder.reference && references.has(providerOrder.reference))
-  ) ?? null;
+  const byId = order.provider_order_id
+    ? providerOrders.find(providerOrder => providerOrder.order_id === order.provider_order_id)
+    : undefined;
+  if (byId) return byId;
+  if (!order.provider_reference) return null;
+  return providerOrders.find(providerOrder => providerOrder.reference === order.provider_reference) ?? null;
 }
 
 export function mapPowerGhStatus(rawStatus?: string | null): 'pending' | 'processing' | 'delivered' | 'failed' {
   const s = String(rawStatus ?? '').trim().toUpperCase();
-  if (s === 'FULFILLED' || s === 'DELIVERED' || s === 'COMPLETED' || s === 'SUCCESS') return 'delivered';
+  if (s === 'FULFILLED') return 'delivered';
   if (s === 'PAID' || s === 'PROCESSING') return 'processing';
-  if (s === 'FAILED' || s === 'REFUNDED' || s === 'CANCELLED') return 'failed';
-  return 'pending'; // PENDING, QUEUED
+  if (s === 'FAILED' || s === 'REFUNDED') return 'failed';
+  return 'processing';
+}
+
+export function mapPowerGhPollingStatus(
+  rawStatus?: string | null,
+): 'processing' | 'delivered' | 'failed' | 'refunded' | null {
+  const s = String(rawStatus ?? '').trim().toUpperCase();
+  if (s === 'FULFILLED') return 'delivered';
+  if (s === 'FAILED') return 'failed';
+  if (s === 'REFUNDED') return 'refunded';
+  if (s === 'PAID' || s === 'PROCESSING') return 'processing';
+  return null;
 }
 
 export function mapIgetStatus(rawStatus?: string | null): 'pending' | 'processing' | 'delivered' | 'failed' {
