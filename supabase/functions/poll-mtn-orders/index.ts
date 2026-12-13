@@ -167,7 +167,7 @@ Deno.serve(async (req) => {
               status: newStatus,
               provider_response: providerResponse,
               provider_order_id: providerOrderId,
-              updated_at: new Date().toISOString(),
+              provider_completed_at: mappedStatus === "delivered" ? new Date().toISOString() : null,
             })
             .eq("id", order.id)
             .eq("status", order.status)
