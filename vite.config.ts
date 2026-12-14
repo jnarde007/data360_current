@@ -36,6 +36,24 @@ export default defineConfig(({ mode }) => ({
     __APP_BUILD_TIME__: JSON.stringify(buildTime),
     __APP_CACHE_ID__: JSON.stringify(appCacheId),
   },
+    build: {
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('exceljs')) return 'vendor-excel';
+            if (id.includes('recharts')) return 'vendor-charts';
+            if (id.includes('pdfjs-dist') || id.includes('jspdf')) return 'vendor-pdf';
+            if (id.includes('framer-motion')) return 'vendor-framer';
+            if (id.includes('@supabase')) return 'vendor-supabase';
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (id.includes('react-dom') || id.includes('react-router-dom')) return 'vendor-react';
+          }
+        },
+      },
+    },
+  },
   server: {
     host: "::",
     port: 8080,
