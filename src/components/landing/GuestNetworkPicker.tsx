@@ -7,6 +7,8 @@ import { supabase } from '@/integrations/supabase/client';
 import mtnLogo from '@/assets/mtn-logo.png';
 import telecelLogo from '@/assets/telecel-logo.png';
 import atLogo from '@/assets/at-logo.png';
+import waecCheckerImg from '@/assets/waec-checker.png';
+import mtnAfaImg from '@/assets/mtn-afa.png';
 
 const fadeUp = { hidden: { opacity: 0, y: 12 }, visible: { opacity: 1, y: 0 } };
 const stagger = { visible: { transition: { staggerChildren: 0.04 } } };
@@ -74,30 +76,6 @@ function formatSize(s: string) {
   return /GB|MB/i.test(up) ? up : `${up} GB`;
 }
 
-// Crisp official-style WAEC Crest Badge
-function WaecBadge() {
-  return (
-    <div className="w-12 h-12 rounded-xl bg-[#002147] border border-[#d4af37]/40 flex flex-col items-center justify-center shrink-0 shadow-sm relative overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-br from-[#003366] to-[#001733] opacity-80" />
-      <span className="text-[11px] font-extrabold text-[#FFD700] tracking-wider z-10 leading-none">
-        WAEC
-      </span>
-      <span className="text-[7px] font-bold text-white/80 uppercase tracking-widest z-10 mt-0.5">
-        GHANA
-      </span>
-    </div>
-  );
-}
-
-// Crisp official MTN Badge
-function MtnBadge() {
-  return (
-    <div className="w-12 h-12 rounded-xl bg-[#FFCC00] border border-amber-400 flex items-center justify-center shrink-0 shadow-sm p-1.5">
-      <img src={mtnLogo} alt="MTN" className="w-full h-full object-contain" />
-    </div>
-  );
-}
-
 export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: string }) {
   const [activeNetwork, setActiveNetwork] = useState<NetworkKey>('MTN');
   const [prices, setPrices] = useState<PriceItem[]>([]);
@@ -106,10 +84,19 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
   useEffect(() => {
     supabase
       .from('public_price_items' as any)
-      .select('size, price, network')
+      .select('size, price, network, product')
+      .eq('product', 'Data')
       .then(({ data }) => {
         if (data) {
-          setPrices(data.filter((d: any) => d.size && d.price != null && d.network) as PriceItem[]);
+          setPrices(
+            (data as any[])
+              .filter((d) => d.size && d.price != null && d.network)
+              .map((d) => ({
+                size: String(d.size),
+                price: Number(d.price),
+                network: String(d.network),
+              }))
+          );
         }
         setLoading(false);
       });
@@ -117,7 +104,12 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
 
   const currentBundles = useMemo(() => {
     return prices
-      .filter((p) => p.network === activeNetwork)
+      .filter((p) => {
+        if (p.network !== activeNetwork) return false;
+        const s = p.size.toLowerCase();
+        if (s.includes('registration') || s.includes('afa') || s.includes('per')) return false;
+        return parseSizeGB(p.size) > 0;
+      })
       .sort((a, b) => parseSizeGB(a.size) - parseSizeGB(b.size))
       .slice(0, 6);
   }, [prices, activeNetwork]);
@@ -197,29 +189,29 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
               <motion.div key={`${item.network}-${item.size}`} variants={fadeUp}>
                 <Link
                   to={buildBuyLink(item.size)}
-                  className={`group relative flex flex-col justify-between p-3.5 rounded-2xl bg-gradient-to-b ${theme.cardBg} border ${theme.cardBorder} hover:shadow-md hover:-translate-y-0.5 transition-all h-full`}
+                  className={`group relative flex flex-col justify-between p-3 sm:p-3.5 rounded-2xl bg-gradient-to-b ${theme.cardBg} border ${theme.cardBorder} hover:shadow-md hover:-translate-y-0.5 transition-all h-full`}
                 >
-                  <div className="flex items-start justify-between gap-1.5">
-                    <span className="text-base sm:text-lg font-display font-extrabold text-foreground leading-none">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-base sm:text-lg font-display font-extrabold text-foreground tracking-tight">
                       {formatSize(item.size)}
                     </span>
                     <span
-                      className={`text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-full border ${theme.badge}`}
+                      className={`text-[8px] sm:text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-full border shrink-0 whitespace-nowrap ${theme.badge}`}
                     >
                       No Expiry
                     </span>
                   </div>
 
-                  <div className="mt-3 pt-2.5 border-t border-border/40 flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] text-muted-foreground block leading-tight">Price</span>
-                      <span className={`text-sm sm:text-base font-bold ${theme.priceColor}`}>
+                  <div className="mt-2.5 pt-2 border-t border-border/40 flex items-center justify-between gap-1">
+                    <div className="min-w-0">
+                      <span className="text-[9px] text-muted-foreground block leading-none">Price</span>
+                      <span className={`text-sm sm:text-base font-bold leading-tight ${theme.priceColor}`}>
                         GH₵ {item.price.toFixed(2)}
                       </span>
                     </div>
 
                     <span
-                      className={`w-7 h-7 rounded-lg bg-card border border-border flex items-center justify-center text-foreground ${theme.btnHover} transition-colors shadow-2xs`}
+                      className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-card border border-border flex items-center justify-center text-foreground shrink-0 ${theme.btnHover} transition-colors shadow-2xs`}
                     >
                       <ChevronRight className="w-3.5 h-3.5" />
                     </span>
@@ -254,9 +246,9 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
           </Link>
         </div>
 
-        {/* OTHER SERVICES (Taller, Rich WAEC & MTN Brand Cards) */}
-        <div className="mt-7">
-          <div className="flex items-center gap-3 mb-3">
+        {/* OTHER SERVICES (Taller, Rich WAEC & MTN Brand Cards with Uploaded Images) */}
+        <div className="mt-8">
+          <div className="flex items-center gap-3 mb-4">
             <span className="h-px flex-1 bg-border" />
             <h3 className="text-[11px] uppercase tracking-[0.14em] font-semibold text-muted-foreground">
               Other Services
@@ -264,24 +256,46 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
             <span className="h-px flex-1 bg-border" />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
             {/* Result Checker Card */}
             <Link to="/guest/checker" className="block group">
-              <div className="h-full flex items-center gap-3.5 p-3.5 sm:p-4 rounded-2xl bg-card border border-border hover:border-primary/40 hover:shadow-md transition-all">
-                <WaecBadge />
-                <div className="flex-1 min-w-0 text-left">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-semibold text-foreground">Result Checker</span>
-                    <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-700 dark:text-cyan-300">
-                      SMS Delivery
+              <div className="h-full flex flex-col justify-between rounded-2xl bg-card border border-border hover:border-primary/50 hover:shadow-lg transition-all p-4 sm:p-5">
+                {/* Visual Header with Uploaded WAEC Graphic */}
+                <div className="w-full h-28 sm:h-32 rounded-xl bg-[#faf7ef] dark:bg-[#1a1f2c] border border-border/50 flex items-center justify-center p-2.5 mb-3.5 overflow-hidden">
+                  <img
+                    src={waecCheckerImg}
+                    alt="WAEC Results Checker"
+                    className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+                  />
+                </div>
+
+                <div className="flex-1 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
+                      <span className="text-base sm:text-lg font-bold text-foreground group-hover:text-primary transition-colors">
+                        Result Checker
+                      </span>
+                      <span className="text-[9px] font-semibold px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/20 shrink-0">
+                        Instant SMS
+                      </span>
+                      <span className="text-[9px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground shrink-0">
+                        BECE & WASSCE
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      Check BECE & WASSCE results instantly. Serial and PIN delivered via SMS and displayed on screen.
+                    </p>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-border/50 flex items-center justify-between">
+                    <span className="text-xs font-semibold text-primary inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                      Buy Checker PINs <ChevronRight className="w-3.5 h-3.5" />
+                    </span>
+                    <span className="text-[10px] font-medium text-muted-foreground">
+                      Official WAEC
                     </span>
                   </div>
-                  <p className="text-xs text-muted-foreground truncate mt-0.5">
-                    BECE & WASSCE (School & Private)
-                  </p>
-                  <span className="text-xs font-semibold text-primary inline-flex items-center gap-0.5 mt-1">
-                    Buy PINs <ChevronRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-                  </span>
                 </div>
               </div>
             </Link>
@@ -291,21 +305,40 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
               to={affiliateCode ? `/guest/afa?ref=${encodeURIComponent(affiliateCode)}` : '/guest/afa'}
               className="block group"
             >
-              <div className="h-full flex items-center gap-3.5 p-3.5 sm:p-4 rounded-2xl bg-card border border-border hover:border-amber-400/50 hover:shadow-md transition-all">
-                <MtnBadge />
-                <div className="flex-1 min-w-0 text-left">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-semibold text-foreground">MTN AFA Registration</span>
-                    <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300">
-                      Special Rate
+              <div className="h-full flex flex-col justify-between rounded-2xl bg-card border border-border hover:border-amber-400/50 hover:shadow-lg transition-all p-4 sm:p-5">
+                {/* Visual Header with Uploaded MTN AFA Graphic */}
+                <div className="w-full h-28 sm:h-32 rounded-xl bg-amber-400/15 dark:bg-amber-950/30 border border-amber-400/30 flex items-center justify-center p-3 mb-3.5 overflow-hidden">
+                  <img
+                    src={mtnAfaImg}
+                    alt="MTN AFA Registration"
+                    className="h-full max-h-24 object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-xs"
+                  />
+                </div>
+
+                <div className="flex-1 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
+                      <span className="text-base sm:text-lg font-bold text-foreground group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                        MTN AFA Registration
+                      </span>
+                      <span className="text-[9px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 shrink-0">
+                        1GB = GH₵ 4.50
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      Register your MTN number for the AFA scheme to unlock 1GB data at GH₵4.50 and heavily discounted call rates.
+                    </p>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-border/50 flex items-center justify-between">
+                    <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                      Register Number <ChevronRight className="w-3.5 h-3.5" />
+                    </span>
+                    <span className="text-[10px] font-medium text-muted-foreground">
+                      Member Rate
                     </span>
                   </div>
-                  <p className="text-xs text-muted-foreground truncate mt-0.5">
-                    1GB for GH₵4.50 & cheaper calls
-                  </p>
-                  <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 inline-flex items-center gap-0.5 mt-1">
-                    Register Now <ChevronRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-                  </span>
                 </div>
               </div>
             </Link>

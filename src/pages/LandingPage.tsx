@@ -1,144 +1,156 @@
 ﻿import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useTheme } from '@/contexts/ThemeContext';
-import { useAuth } from '@/contexts/AuthContext';
-import { Button } from '@/components/ui/button';
-import { 
-  Sun, Moon, ArrowRight, MessageCircle, Users, Mail, Zap, ShieldCheck, RotateCcw, X, ExternalLink
-} from 'lucide-react';
+import { useTheme } from 'next-themes';
 import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Sparkles,
+  ShieldCheck,
+  RotateCcw,
+  ArrowRight,
+  Sun,
+  Moon,
+  MessageCircle,
+  Users,
+  Mail,
+  X,
+  ExternalLink,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
-import logo from '@/assets/logo.png';
-import InstallBanner from '@/components/InstallBanner';
 import GuestNetworkPicker from '@/components/landing/GuestNetworkPicker';
 
 const fadeUp = { hidden: { opacity: 0, y: 16 }, visible: { opacity: 1, y: 0 } };
-const stagger = { visible: { transition: { staggerChildren: 0.06 } } };
-
-const WHATSAPP_NUMBER = '+233543761951';
-const WHATSAPP_DIGITS = '233543761951';
 
 export default function LandingPage() {
-  const { theme, toggleTheme } = useTheme();
   const { user } = useAuth();
+  const { theme, setTheme } = useTheme();
   const [searchParams] = useSearchParams();
+  const affiliateCode = searchParams.get('ref') || '';
   const [contactOpen, setContactOpen] = useState(false);
+  const [supportUrl, setSupportUrl] = useState('');
   const [channelUrl, setChannelUrl] = useState('');
-
-  const affiliateCode = searchParams.get('ref') || searchParams.get('affiliate') || '';
 
   useEffect(() => {
     supabase
       .from('platform_settings')
       .select('key, value')
-      .eq('key', 'whatsapp_channel_url')
-      .maybeSingle()
+      .in('key', ['support_whatsapp_url', 'whatsapp_channel_url'])
       .then(({ data }) => {
-        if (data?.value) setChannelUrl(data.value);
+        if (data) {
+          data.forEach((r) => {
+            if (r.key === 'support_whatsapp_url' && r.value) setSupportUrl(r.value);
+            if (r.key === 'whatsapp_channel_url' && r.value) setChannelUrl(r.value);
+          });
+        }
       });
   }, []);
 
+  const adminWhatsApp = supportUrl || 'https://wa.me/233543761951';
+  const whatsappChannel = channelUrl || 'https://whatsapp.com/channel/0029Vb7B3mQId7nNfC5d2r3S';
+
+  const registerLink = affiliateCode
+    ? `/register?ref=${encodeURIComponent(affiliateCode)}`
+    : '/register';
+
   return (
-    <div className="min-h-screen font-body premium-app-shell text-foreground">
-      {/* Compact Navbar */}
-      <nav className="sticky top-0 z-50 premium-topbar border-b border-border">
-        <div className="container mx-auto px-4 py-2.5 flex items-center justify-between">
+    <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-primary/20">
+      {/* Top micro-bar */}
+      <header className="w-full border-b border-border/40 bg-background/80 backdrop-blur-md sticky top-0 z-30">
+        <div className="container mx-auto px-4 h-14 max-w-md sm:max-w-3xl flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2">
-            <img src={logo} alt="DATA360" className="w-7 h-7 rounded-lg object-cover" />
-            <span className="font-display font-semibold text-base text-foreground tracking-tight">
-              DATA360
+            <span className="font-display font-extrabold text-lg sm:text-xl tracking-tight text-foreground">
+              DATA<span className="text-primary">360</span>
             </span>
           </Link>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={toggleTheme}
-            className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted"
-            aria-label="Toggle theme"
-          >
-            {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </Button>
-        </div>
-      </nav>
 
-      {/* Hero */}
-      <section className="px-4 pt-10 pb-4 sm:pt-14 sm:pb-6">
-        <motion.div
-          initial="hidden"
-          animate="visible"
-          variants={stagger}
-          className="max-w-2xl mx-auto text-center"
-        >
-          <motion.h1
-            variants={fadeUp}
-            className="text-5xl sm:text-6xl font-display font-extrabold tracking-tight mb-3 leading-none"
-          >
-            <span className="text-foreground">DATA</span>
-            <span className="text-primary">360</span>
-          </motion.h1>
-          <motion.p
-            variants={fadeUp}
-            className="text-sm sm:text-base text-muted-foreground mb-5 max-w-xl mx-auto sm:whitespace-nowrap px-2"
-          >
-            Affordable data bundles, AFA registration, and result checkers at your fingertips.
-          </motion.p>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              aria-label="Toggle theme"
+              className="w-8 h-8 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <Sun className="w-4 h-4 hidden dark:block" />
+              <Moon className="w-4 h-4 block dark:hidden" />
+            </button>
 
-          <motion.div variants={fadeUp} className="flex items-center justify-center gap-2.5">
             {user ? (
-              <Link to="/dashboard">
-                <Button
-                  size="sm"
-                  className="h-10 px-5 text-sm font-semibold gradient-primary text-primary-foreground border-0 rounded-lg"
-                >
-                  Go to Dashboard <ArrowRight className="w-3.5 h-3.5 ml-1" />
+              <Link to={user.role === 'admin' ? '/admin' : '/dashboard'}>
+                <Button size="sm" className="h-8 px-3 text-xs font-semibold rounded-lg">
+                  Dashboard <ArrowRight className="w-3.5 h-3.5 ml-1" />
                 </Button>
               </Link>
             ) : (
-              <>
-                <Link
-                  to={
-                    affiliateCode
-                      ? `/auth?tab=signup&ref=${encodeURIComponent(affiliateCode)}`
-                      : '/auth?tab=signup'
-                  }
-                >
-                  <Button
-                    size="sm"
-                    className="h-10 px-5 text-sm font-semibold gradient-primary text-primary-foreground border-0 rounded-lg"
-                  >
-                    Create Account <ArrowRight className="w-3.5 h-3.5 ml-1" />
-                  </Button>
-                </Link>
-                <Link to={affiliateCode ? `/auth?ref=${encodeURIComponent(affiliateCode)}` : '/auth'}>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-10 px-5 text-sm font-semibold border-border bg-card text-foreground hover:bg-muted rounded-lg"
-                  >
-                    Sign In
-                  </Button>
-                </Link>
-              </>
+              <Link to="/login">
+                <Button variant="ghost" size="sm" className="h-8 px-3 text-xs font-medium">
+                  Sign In
+                </Button>
+              </Link>
             )}
-          </motion.div>
+          </div>
+        </div>
+      </header>
 
+      {/* Hero Section */}
+      <section className="pt-6 sm:pt-10 pb-3 sm:pb-4 text-center px-4">
+        <motion.div
+          initial="hidden"
+          animate="visible"
+          variants={fadeUp}
+          transition={{ duration: 0.35 }}
+          className="container mx-auto max-w-md sm:max-w-2xl"
+        >
+          {/* Status pill */}
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-[11px] font-semibold mb-3">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            Automated Delivery · Active 24/7
+          </div>
+
+          <h1 className="text-3xl sm:text-4xl font-display font-extrabold tracking-tight text-foreground">
+            DATA<span className="text-primary">360</span>
+          </h1>
+
+          <p className="mt-1.5 text-xs sm:text-sm text-muted-foreground max-w-md mx-auto">
+            Affordable data bundles, AFA registration, and result checkers at your fingertips.
+          </p>
+
+          {/* Action buttons */}
+          {!user && (
+            <div className="mt-4 flex items-center justify-center gap-2.5">
+              <Link to={registerLink}>
+                <Button size="sm" className="h-9 px-4 text-xs font-semibold rounded-xl shadow-sm">
+                  Create Account <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                </Button>
+              </Link>
+              <Link to="/login">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 px-4 text-xs font-semibold rounded-xl border-border bg-card hover:bg-muted"
+                >
+                  Sign In
+                </Button>
+              </Link>
+            </div>
+          )}
+
+          {/* Single-strip trust badges */}
           <motion.ul
             variants={fadeUp}
-            className="mt-6 flex flex-wrap items-center justify-center gap-2"
+            className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mt-4 text-[11px] text-muted-foreground"
           >
-            {[
-              { icon: Zap, label: 'Instant delivery' },
-              { icon: ShieldCheck, label: 'Secure Paystack payment' },
-              { icon: RotateCcw, label: 'Automatic refunds' },
-            ].map(({ icon: Icon, label }) => (
-              <li
-                key={label}
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/70 px-3 py-1 text-[11px] sm:text-xs font-medium text-muted-foreground"
-              >
-                <Icon className="w-3.5 h-3.5 text-primary" />
-                {label}
-              </li>
-            ))}
+            <li className="flex items-center gap-1 bg-muted/60 px-2.5 py-0.5 rounded-full border border-border/40 whitespace-nowrap">
+              <Sparkles className="w-3 h-3 text-primary shrink-0" />
+              <span>Instant delivery</span>
+            </li>
+            <li className="flex items-center gap-1 bg-muted/60 px-2.5 py-0.5 rounded-full border border-border/40 whitespace-nowrap">
+              <ShieldCheck className="w-3 h-3 text-emerald-500 shrink-0" />
+              <span>Secure Paystack</span>
+            </li>
+            <li className="flex items-center gap-1 bg-muted/60 px-2.5 py-0.5 rounded-full border border-border/40 whitespace-nowrap">
+              <RotateCcw className="w-3 h-3 text-primary shrink-0" />
+              <span>Auto refunds</span>
+            </li>
           </motion.ul>
         </motion.div>
       </section>
@@ -158,22 +170,22 @@ export default function LandingPage() {
           </div>
 
           {/* Clean Contact Action Bar */}
-          <div 
+          <div
             onClick={() => setContactOpen(true)}
-            className="group cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl bg-card border border-border hover:border-emerald-500/50 hover:shadow-md transition-all"
+            className="group cursor-pointer flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl bg-card border border-border hover:border-emerald-500/50 hover:shadow-md transition-all"
           >
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#25D366]/15 flex items-center justify-center text-[#25D366] shrink-0">
                 <MessageCircle className="w-5 h-5" />
               </div>
-              <div className="text-left min-w-0">
-                <div className="flex items-center gap-2">
+              <div className="text-left min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-sm font-semibold text-foreground">Contact & Community</span>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full whitespace-nowrap">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Online
                   </span>
                 </div>
-                <p className="text-xs text-muted-foreground truncate mt-0.5">
+                <p className="text-xs text-muted-foreground mt-0.5 leading-snug">
                   Tap to chat with Admin, join WhatsApp channel, or email support
                 </p>
               </div>
@@ -211,8 +223,10 @@ export default function LandingPage() {
                     <MessageCircle className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-foreground">Contact & Community</h3>
-                    <p className="text-[11px] text-muted-foreground">Select an option to connect with us</p>
+                    <h4 className="text-sm font-bold text-foreground">Contact & Support</h4>
+                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+                      Active · 24/7 Response
+                    </span>
                   </div>
                 </div>
                 <button
@@ -223,77 +237,72 @@ export default function LandingPage() {
                 </button>
               </div>
 
-              <div className="flex flex-col gap-2.5 mt-3.5">
+              <div className="mt-3.5 space-y-2">
                 {/* 1. Chat with Admin */}
                 <a
-                  href={`https://wa.me/${WHATSAPP_DIGITS}?text=${encodeURIComponent('Hello DATA360 Admin, I need assistance.')}`}
+                  href={adminWhatsApp}
                   target="_blank"
-                  rel="noreferrer"
-                  onClick={() => setContactOpen(false)}
-                  className="flex items-center gap-3 p-3 rounded-2xl bg-muted/50 hover:bg-muted border border-border/60 hover:border-emerald-500/40 transition-all group"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between p-3 rounded-xl bg-muted/60 hover:bg-[#25D366]/10 border border-border hover:border-[#25D366]/40 transition-all group"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-[#25D366] text-white flex items-center justify-center shrink-0 shadow-xs">
-                    <MessageCircle className="w-5 h-5" />
-                  </div>
-                  <div className="flex-1 min-w-0 text-left">
-                    <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                      Chat with WhatsApp Admin
-                      <ExternalLink className="w-3 h-3 text-muted-foreground group-hover:text-foreground" />
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-[#25D366] text-white flex items-center justify-center shadow-xs">
+                      <MessageCircle className="w-4 h-4" />
                     </div>
-                    <p className="text-[11px] text-muted-foreground truncate mt-0.5">
-                      {WHATSAPP_NUMBER} · Direct live assistance
-                    </p>
+                    <div className="text-left">
+                      <div className="text-xs font-bold text-foreground group-hover:text-[#25D366] transition-colors">
+                        Chat with Admin
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">+233 54 376 1951</div>
+                    </div>
                   </div>
+                  <ExternalLink className="w-4 h-4 text-muted-foreground group-hover:text-[#25D366]" />
                 </a>
 
                 {/* 2. Join WhatsApp Channel */}
                 <a
-                  href={channelUrl || `https://wa.me/${WHATSAPP_DIGITS}`}
+                  href={whatsappChannel}
                   target="_blank"
-                  rel="noreferrer"
-                  onClick={() => setContactOpen(false)}
-                  className="flex items-center gap-3 p-3 rounded-2xl bg-muted/50 hover:bg-muted border border-border/60 hover:border-emerald-500/40 transition-all group"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between p-3 rounded-xl bg-muted/60 hover:bg-primary/10 border border-border hover:border-primary/40 transition-all group"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-[#25D366]/20 text-[#25D366] flex items-center justify-center shrink-0">
-                    <Users className="w-5 h-5" />
-                  </div>
-                  <div className="flex-1 min-w-0 text-left">
-                    <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                      Join WhatsApp Channel
-                      <ExternalLink className="w-3 h-3 text-muted-foreground group-hover:text-foreground" />
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-primary text-primary-foreground flex items-center justify-center shadow-xs">
+                      <Users className="w-4 h-4" />
                     </div>
-                    <p className="text-[11px] text-muted-foreground truncate mt-0.5">
-                      Daily discounts, updates & community news
-                    </p>
+                    <div className="text-left">
+                      <div className="text-xs font-bold text-foreground group-hover:text-primary transition-colors">
+                        Join WhatsApp Channel
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">Updates & Promos</div>
+                    </div>
                   </div>
+                  <ExternalLink className="w-4 h-4 text-muted-foreground group-hover:text-primary" />
                 </a>
 
                 {/* 3. Email Support */}
                 <a
                   href="mailto:support@buy-data360.com"
-                  onClick={() => setContactOpen(false)}
-                  className="flex items-center gap-3 p-3 rounded-2xl bg-muted/50 hover:bg-muted border border-border/60 hover:border-primary/40 transition-all group"
+                  className="flex items-center justify-between p-3 rounded-xl bg-muted/60 hover:bg-blue-500/10 border border-border hover:border-blue-500/40 transition-all group"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                    <Mail className="w-5 h-5" />
-                  </div>
-                  <div className="flex-1 min-w-0 text-left">
-                    <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                      Email Support Desk
-                      <ExternalLink className="w-3 h-3 text-muted-foreground group-hover:text-foreground" />
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-xs">
+                      <Mail className="w-4 h-4" />
                     </div>
-                    <p className="text-[11px] text-muted-foreground truncate mt-0.5">
-                      support@buy-data360.com · Inquiries & refunds
-                    </p>
+                    <div className="text-left">
+                      <div className="text-xs font-bold text-foreground group-hover:text-blue-600 transition-colors">
+                        Email Support
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">support@buy-data360.com</div>
+                    </div>
                   </div>
+                  <ExternalLink className="w-4 h-4 text-muted-foreground group-hover:text-blue-600" />
                 </a>
               </div>
             </motion.div>
           </div>
         )}
       </AnimatePresence>
-
-      <InstallBanner />
     </div>
   );
 }
