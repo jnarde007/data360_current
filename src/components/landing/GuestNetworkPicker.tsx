@@ -7,8 +7,9 @@ import { supabase } from '@/integrations/supabase/client';
 import mtnLogo from '@/assets/mtn-logo.png';
 import telecelLogo from '@/assets/telecel-logo.png';
 import atLogo from '@/assets/at-logo.png';
-import waecCheckerImg from '@/assets/waec-checker.png.asset.json';
-import mtnAfaImg from '@/assets/mtn-afa.png.asset.json';
+
+const WAEC_LOGO = 'https://id-preview--fa3e733e-63a0-45a2-8bca-bf8ffb1c8790.lovable.app/__l5e/assets-v1/06dfaa21-b874-4fe2-ab51-3dcb7575d6c7/waec-checker.png';
+const MTN_AFA_LOGO = 'https://id-preview--fa3e733e-63a0-45a2-8bca-bf8ffb1c8790.lovable.app/__l5e/assets-v1/37fc809d-89ea-4692-81f9-1419e2b8f9ab/mtn-afa.png';
 
 const fadeUp = { hidden: { opacity: 0, y: 12 }, visible: { opacity: 1, y: 0 } };
 const stagger = { visible: { transition: { staggerChildren: 0.04 } } };
@@ -275,7 +276,7 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
                 <div className="w-full h-28 sm:h-32 rounded-xl bg-gradient-to-r from-blue-950/10 via-sky-500/5 to-muted/40 border border-border/60 flex items-center justify-between p-3 mb-4 overflow-hidden relative">
                   <div className="h-full max-h-20 flex items-center shrink-0 z-10 pl-1">
                     <img
-                      src={waecCheckerImg.url}
+                      src={WAEC_LOGO}
                       alt="WAEC Results Checker"
                       className="h-full max-h-16 sm:max-h-20 object-contain group-hover:scale-105 transition-transform duration-300"
                     />
@@ -317,7 +318,7 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
                 <div className="w-full h-28 sm:h-32 rounded-xl bg-gradient-to-r from-amber-500/15 via-amber-400/10 to-muted/40 border border-amber-400/30 flex items-center justify-between p-3 mb-4 overflow-hidden relative">
                   <div className="h-full max-h-20 flex items-center shrink-0 z-10 pl-1">
                     <img
-                      src={mtnAfaImg.url}
+                      src={MTN_AFA_LOGO}
                       alt="MTN AFA Registration"
                       className="h-full max-h-16 sm:max-h-20 object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-xs"
                     />
