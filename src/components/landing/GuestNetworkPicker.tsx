@@ -1,15 +1,15 @@
 ﻿import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ChevronRight, Search, Loader2, ArrowRight } from 'lucide-react';
+import { ChevronRight, Search, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import mtnLogo from '@/assets/mtn-logo.png';
 import telecelLogo from '@/assets/telecel-logo.png';
 import atLogo from '@/assets/at-logo.png';
 
-const WAEC_LOGO = 'https://id-preview--fa3e733e-63a0-45a2-8bca-bf8ffb1c8790.lovable.app/__l5e/assets-v1/06dfaa21-b874-4fe2-ab51-3dcb7575d6c7/waec-checker.png';
-const MTN_AFA_LOGO = 'https://id-preview--fa3e733e-63a0-45a2-8bca-bf8ffb1c8790.lovable.app/__l5e/assets-v1/37fc809d-89ea-4692-81f9-1419e2b8f9ab/mtn-afa.png';
+const WAEC_FALLBACK = 'https://id-preview--fa3e733e-63a0-45a2-8bca-bf8ffb1c8790.lovable.app/__l5e/assets-v1/06dfaa21-b874-4fe2-ab51-3dcb7575d6c7/waec-checker.png';
+const MTN_AFA_FALLBACK = 'https://id-preview--fa3e733e-63a0-45a2-8bca-bf8ffb1c8790.lovable.app/__l5e/assets-v1/37fc809d-89ea-4692-81f9-1419e2b8f9ab/mtn-afa.png';
 
 const fadeUp = { hidden: { opacity: 0, y: 12 }, visible: { opacity: 1, y: 0 } };
 const stagger = { visible: { transition: { staggerChildren: 0.04 } } };
@@ -77,13 +77,13 @@ function formatSize(s: string) {
   return /GB|MB/i.test(up) ? up : `${up} GB`;
 }
 
-function matchesNetwork(itemNet: string, targetNet: NetworkKey): boolean {
-  const i = itemNet.toLowerCase().trim();
-  const t = targetNet.toLowerCase().trim();
-  if (t === 'airteltigo') {
-    return i === 'airteltigo' || i === 'at' || i === 'atl';
+function matchesNetwork(itemNet: string, target: string): boolean {
+  const a = (itemNet || '').toLowerCase().trim();
+  const b = (target || '').toLowerCase().trim();
+  if (b === 'airteltigo' || b === 'at') {
+    return a === 'airteltigo' || a === 'at' || a === 'atl';
   }
-  return i === t;
+  return a === b;
 }
 
 export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: string }) {
@@ -126,39 +126,39 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
 
   const theme = NETWORK_THEMES[activeNetwork];
 
-  const resolveTargetNetwork = () => {
-    const match = prices.find((p) => matchesNetwork(p.network, activeNetwork));
-    return match ? match.network : activeNetwork;
-  };
-
   const buildBuyLink = (size: string) => {
-    const params = new URLSearchParams({ network: resolveTargetNetwork(), bundle: size });
+    const params = new URLSearchParams({ network: activeNetwork, bundle: size });
     if (affiliateCode) params.set('ref', affiliateCode);
     return `/guest-buy?${params.toString()}`;
   };
 
   const viewAllLink = () => {
-    const params = new URLSearchParams({ network: resolveTargetNetwork() });
+    const params = new URLSearchParams({ network: activeNetwork });
     if (affiliateCode) params.set('ref', affiliateCode);
     return `/guest-buy?${params.toString()}`;
   };
 
   return (
-    <section className="relative px-3 sm:px-4 max-w-4xl mx-auto -mt-2 pb-6">
-      <div className="rounded-3xl border border-border/80 bg-card/60 backdrop-blur-md p-3.5 sm:p-5 shadow-xs">
-        <div className="flex items-center justify-between mb-3 px-0.5">
-          <div>
-            <h2 className="text-sm sm:text-base font-bold text-foreground tracking-tight">
-              Instant Data Bundles
-            </h2>
-            <p className="text-[11px] sm:text-xs text-muted-foreground">
-              Select a network and package for automated delivery
-            </p>
-          </div>
-        </div>
+    <section className="px-4 py-3 sm:py-6">
+      <div className="container mx-auto max-w-md sm:max-w-3xl">
+        {/* Section heading */}
+        <motion.div
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true }}
+          variants={fadeUp}
+          className="text-center mb-4"
+        >
+          <h2 className="text-base sm:text-lg font-display font-semibold text-foreground">
+            Instant Data Bundles
+          </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Select a network and package for automated delivery
+          </p>
+        </motion.div>
 
         {/* Network Selection Tabs */}
-        <div className="flex items-center gap-1.5 p-1 bg-muted/60 rounded-2xl mb-4 border border-border/50">
+        <div className="grid grid-cols-3 gap-2 p-1 bg-muted/60 dark:bg-muted/30 rounded-2xl border border-border/60 mb-5">
           {NETWORKS.map((net) => {
             const isActive = activeNetwork === net.key;
             return (
@@ -166,14 +166,14 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
                 key={net.key}
                 type="button"
                 onClick={() => setActiveNetwork(net.key)}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs transition-all duration-150 ${
+                className={`relative flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 ${
                   isActive
-                    ? NETWORK_THEMES[net.key].activeTab
-                    : 'text-muted-foreground hover:text-foreground hover:bg-background/50'
+                    ? theme.activeTab
+                    : 'text-muted-foreground hover:text-foreground hover:bg-card/60'
                 }`}
               >
-                <img src={net.logo} alt={net.name} className="w-4 h-4 rounded-full object-contain shrink-0" />
-                <span className="truncate">{net.name}</span>
+                <img src={net.logo} alt={net.name} className="w-5 h-5 object-contain rounded-full shrink-0" />
+                <span>{net.name}</span>
               </button>
             );
           })}
@@ -181,52 +181,59 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
 
         {/* Live Bundles Grid */}
         {loading ? (
-          <div className="py-12 flex flex-col items-center justify-center gap-2">
-            <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
-            <span className="text-xs text-muted-foreground">Loading packages...</span>
+          <div className="flex items-center justify-center py-12 text-muted-foreground">
+            <Loader2 className="w-5 h-5 animate-spin mr-2" />
+            <span className="text-xs">Loading live bundle rates...</span>
           </div>
         ) : currentBundles.length === 0 ? (
-          <div className="py-8 text-center text-xs text-muted-foreground">
-            No active bundles found for {activeNetwork}.
+          <div className="text-center py-10 bg-card/60 rounded-2xl border border-border p-6">
+            <p className="text-sm font-medium text-muted-foreground">
+              No active {activeNetwork} bundles available right now.
+            </p>
+            <Link to={viewAllLink()} className="inline-block mt-3">
+              <Button size="sm" variant="outline" className="text-xs">
+                Check {activeNetwork} Portal
+              </Button>
+            </Link>
           </div>
         ) : (
           <motion.div
             key={activeNetwork}
-            variants={stagger}
             initial="hidden"
             animate="visible"
-            className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-2.5"
+            variants={stagger}
+            className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3"
           >
-            {currentBundles.map((item) => (
-              <motion.div key={`${item.network}-${item.size}`} variants={fadeUp}>
-                <Link
-                  to={buildBuyLink(item.size)}
-                  className={`group relative flex flex-col justify-between p-3 sm:p-3.5 rounded-2xl bg-gradient-to-b ${theme.cardBg} border ${theme.cardBorder} hover:shadow-md hover:-translate-y-0.5 transition-all h-full`}
-                >
-                  <div className="flex items-center justify-between gap-1 mb-2">
-                    <span className="font-extrabold text-sm sm:text-base text-foreground tracking-tight">
-                      {formatSize(item.size)}
-                    </span>
-                    <span
-                      className={`text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 rounded-md border ${theme.badge} shrink-0`}
-                    >
-                      No Expiry
-                    </span>
-                  </div>
-
-                  <div className="flex items-end justify-between gap-1 pt-1 border-t border-border/40">
-                    <div>
-                      <span className="text-[10px] text-muted-foreground block -mb-0.5">Price</span>
-                      <span className={`text-xs sm:text-sm font-bold ${theme.priceColor}`}>
-                        GH₵ {item.price.toFixed(2)}
+            {currentBundles.map((b) => (
+              <motion.div key={`${activeNetwork}-${b.size}`} variants={fadeUp}>
+                <Link to={buildBuyLink(b.size)} className="block group">
+                  <div
+                    className={`h-full p-3.5 sm:p-4 rounded-2xl bg-gradient-to-b ${theme.cardBg} border ${theme.cardBorder} transition-all duration-200 group-hover:scale-[1.02] group-hover:shadow-md flex flex-col justify-between`}
+                  >
+                    <div className="flex items-start justify-between gap-1 mb-2">
+                      <span className="text-base sm:text-lg font-bold text-foreground tracking-tight">
+                        {formatSize(b.size)}
+                      </span>
+                      <span
+                        className={`text-[9px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded-md border shrink-0 ${theme.badge}`}
+                      >
+                        No Expiry
                       </span>
                     </div>
 
-                    <span
-                      className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-card border border-border flex items-center justify-center text-foreground shrink-0 ${theme.btnHover} transition-colors shadow-2xs`}
-                    >
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </span>
+                    <div className="mt-2 pt-2 border-t border-border/40 flex items-center justify-between">
+                      <div className="flex flex-col">
+                        <span className="text-[10px] text-muted-foreground">Price</span>
+                        <span className={`text-sm sm:text-base font-extrabold ${theme.priceColor}`}>
+                          GH₵ {b.price.toFixed(2)}
+                        </span>
+                      </div>
+                      <span
+                        className={`w-7 h-7 rounded-full bg-card border border-border/60 flex items-center justify-center text-muted-foreground transition-colors ${theme.btnHover}`}
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
                   </div>
                 </Link>
               </motion.div>
@@ -234,25 +241,26 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
           </motion.div>
         )}
 
-        {/* View all packages link */}
-        <div className="text-center mt-3">
-          <Link
-            to={viewAllLink()}
-            className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1"
-          >
-            View all {activeNetwork} packages <ArrowRight className="w-3 h-3" />
-          </Link>
-        </div>
-
-        {/* Track Guest Order Button */}
-        <div className="text-center mt-4">
-          <Link to="/guest/track">
+        {/* View All & Track Row */}
+        <div className="mt-5 flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-2">
+          <Link to={viewAllLink()} className="w-full sm:w-auto">
             <Button
               variant="outline"
               size="sm"
-              className="h-9 px-4 text-xs font-medium border-border bg-card text-foreground hover:bg-muted rounded-xl"
+              className="w-full sm:w-auto text-xs font-semibold rounded-xl h-10 px-4 border-border/70 hover:border-primary/50"
             >
-              <Search className="w-3.5 h-3.5 mr-1.5 text-muted-foreground" />
+              View All {activeNetwork} Packages
+              <ChevronRight className="w-3.5 h-3.5 ml-1 text-muted-foreground" />
+            </Button>
+          </Link>
+
+          <Link to="/guest/track" className="w-full sm:w-auto">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full sm:w-auto text-xs text-muted-foreground hover:text-foreground h-10 rounded-xl"
+            >
+              <Search className="w-3.5 h-3.5 mr-1.5" />
               Track Guest Transaction
             </Button>
           </Link>
@@ -272,23 +280,15 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
             {/* Result Checker Card */}
             <Link to="/guest/checker" className="block group">
               <div className="h-full flex flex-col rounded-2xl bg-card border border-border hover:border-primary/50 hover:shadow-lg transition-all p-4 sm:p-5">
-                {/* Banner with WAEC Logo on Left & Student Photo on Right */}
-                <div className="w-full h-28 sm:h-32 rounded-xl bg-gradient-to-r from-blue-950/10 via-sky-500/5 to-muted/40 border border-border/60 flex items-center justify-between p-3 mb-4 overflow-hidden relative">
-                  <div className="h-full max-h-20 flex items-center shrink-0 z-10 pl-1">
-                    <img
-                      src={WAEC_LOGO}
-                      alt="WAEC Results Checker"
-                      className="h-full max-h-16 sm:max-h-20 object-contain group-hover:scale-105 transition-transform duration-300"
-                    />
-                  </div>
-
-                  <div className="h-full flex items-center shrink-0 pr-1">
-                    <img
-                      src="https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=300&q=80"
-                      alt="Students smiling"
-                      className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl object-cover border border-border/60 shadow-xs group-hover:scale-105 transition-transform duration-300"
-                    />
-                  </div>
+                <div className="w-full h-28 sm:h-32 rounded-xl bg-[#fefee9] dark:bg-muted/40 border border-border/50 flex items-center justify-center p-3 mb-4 overflow-hidden">
+                  <img
+                    src="/images/waec-checker.png"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = WAEC_FALLBACK;
+                    }}
+                    alt="WAEC Results Checker"
+                    className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+                  />
                 </div>
 
                 <div className="flex-1 flex flex-col">
@@ -314,23 +314,15 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
               className="block group"
             >
               <div className="h-full flex flex-col rounded-2xl bg-card border border-border hover:border-amber-400/50 hover:shadow-lg transition-all p-4 sm:p-5">
-                {/* Banner with MTN AFA Logo on Left & Happy Phone Call on Right */}
-                <div className="w-full h-28 sm:h-32 rounded-xl bg-gradient-to-r from-amber-500/15 via-amber-400/10 to-muted/40 border border-amber-400/30 flex items-center justify-between p-3 mb-4 overflow-hidden relative">
-                  <div className="h-full max-h-20 flex items-center shrink-0 z-10 pl-1">
-                    <img
-                      src={MTN_AFA_LOGO}
-                      alt="MTN AFA Registration"
-                      className="h-full max-h-16 sm:max-h-20 object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-xs"
-                    />
-                  </div>
-
-                  <div className="h-full flex items-center shrink-0 pr-1">
-                    <img
-                      src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80"
-                      alt="Person happy on call"
-                      className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl object-cover border border-amber-400/40 shadow-xs group-hover:scale-105 transition-transform duration-300"
-                    />
-                  </div>
+                <div className="w-full h-28 sm:h-32 rounded-xl bg-[#fdf6e2] dark:bg-amber-950/30 border border-amber-400/30 flex items-center justify-center p-3 mb-4 overflow-hidden">
+                  <img
+                    src="/images/mtn-afa.png"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = MTN_AFA_FALLBACK;
+                    }}
+                    alt="MTN AFA Registration"
+                    className="h-full max-h-24 object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-xs"
+                  />
                 </div>
 
                 <div className="flex-1 flex flex-col">
