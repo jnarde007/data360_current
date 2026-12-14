@@ -29,30 +29,11 @@ const versionFilePlugin = (): PluginOption => ({
   },
 });
 
-// https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
     __APP_BUILD_TIME__: JSON.stringify(buildTime),
     __APP_CACHE_ID__: JSON.stringify(appCacheId),
-  },
-    build: {
-    chunkSizeWarningLimit: 1200,
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes('node_modules')) {
-            if (id.includes('exceljs')) return 'vendor-excel';
-            if (id.includes('recharts')) return 'vendor-charts';
-            if (id.includes('pdfjs-dist') || id.includes('jspdf')) return 'vendor-pdf';
-            if (id.includes('framer-motion')) return 'vendor-framer';
-            if (id.includes('@supabase')) return 'vendor-supabase';
-            if (id.includes('lucide-react')) return 'vendor-icons';
-            if (id.includes('react-dom') || id.includes('react-router-dom')) return 'vendor-react';
-          }
-        },
-      },
-    },
   },
   server: {
     host: "::",
@@ -74,14 +55,13 @@ export default defineConfig(({ mode }) => ({
       includeAssets: ["favicon.ico", "favicon.png", "apple-touch-icon.png", "pwa-maskable-192x192.png", "pwa-maskable-512x512.png"],
       workbox: {
         cacheId: appCacheId,
-        importScripts: [`/${swCleanupFile}`, "/sw-push.js"],
+        importScripts: [`/${swCleanupFile}`],
         navigateFallback: undefined,
         navigateFallbackAllowlist: [/^$/],
         navigateFallbackDenylist: [/^\/~oauth/],
         globPatterns: ["**/*.{js,css,ico,png,svg,woff2}"],
         runtimeCaching: [
           {
-            // NEVER cache Supabase API / Auth / Realtime / Storage / Functions
             urlPattern: ({ url }) =>
               url.hostname.endsWith('.supabase.co') ||
               url.hostname.endsWith('.supabase.in') ||
@@ -98,36 +78,32 @@ export default defineConfig(({ mode }) => ({
             method: 'POST',
           },
           {
-            // Network-only for the HTML shell — never serve a stale app shell
             urlPattern: ({ request }) => request.mode === 'navigate',
             handler: 'NetworkOnly',
           },
           {
-            // Cache-first for hashed JS/CSS assets (immutable, filename-versioned)
             urlPattern: /\.(?:js|css)$/,
             handler: 'CacheFirst',
             options: {
               cacheName: `${appCacheId}-static-assets`,
               expiration: {
                 maxEntries: 100,
-                maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
+                maxAgeSeconds: 60 * 60 * 24 * 30,
               },
             },
           },
           {
-            // Stale-while-revalidate for images
             urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp|ico)$/,
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: `${appCacheId}-image-cache`,
               expiration: {
                 maxEntries: 60,
-                maxAgeSeconds: 60 * 60 * 24 * 7, // 7 days
+                maxAgeSeconds: 60 * 60 * 24 * 7,
               },
             },
           },
         ],
-        // Activate new SW immediately — critical for Android PWA updates
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
