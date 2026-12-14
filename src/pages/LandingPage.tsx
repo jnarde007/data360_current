@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link, useSearchParams, Navigate } from 'react-router-dom';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';

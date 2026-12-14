@@ -1,64 +1,86 @@
+import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { ChevronRight, Search, GraduationCap, UserPlus, ArrowRight } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { ChevronRight, Search, GraduationCap, UserPlus, Zap, ArrowRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { supabase } from '@/integrations/supabase/client';
 import mtnLogo from '@/assets/mtn-logo.png';
 import telecelLogo from '@/assets/telecel-logo.png';
 import atLogo from '@/assets/at-logo.png';
 
 const fadeUp = { hidden: { opacity: 0, y: 12 }, visible: { opacity: 1, y: 0 } };
-const stagger = { visible: { transition: { staggerChildren: 0.05 } } };
+const stagger = { visible: { transition: { staggerChildren: 0.04 } } };
+
+type NetworkKey = 'MTN' | 'Telecel' | 'AirtelTigo';
 
 type Provider = {
-  key: 'MTN' | 'Telecel' | 'AirtelTigo';
+  key: NetworkKey;
   name: string;
-  tagline: string;
   logo: string;
-  accentBg: string;
-  borderHover: string;
-  tagColor: string;
+  accent: string;
+  activeColor: string;
 };
 
 const PROVIDERS: Provider[] = [
-  {
-    key: 'MTN',
-    name: 'MTN',
-    tagline: 'Instant UP2U Delivery',
-    logo: mtnLogo,
-    accentBg: 'bg-yellow-400/90',
-    borderHover: 'hover:border-yellow-400/50',
-    tagColor: 'text-amber-600 dark:text-amber-400 bg-amber-500/10',
-  },
-  {
-    key: 'Telecel',
-    name: 'Telecel',
-    tagline: 'Direct Super-Fast Bundles',
-    logo: telecelLogo,
-    accentBg: 'bg-red-500',
-    borderHover: 'hover:border-red-500/50',
-    tagColor: 'text-rose-600 dark:text-rose-400 bg-rose-500/10',
-  },
-  {
-    key: 'AirtelTigo',
-    name: 'AirtelTigo',
-    tagline: 'Big Time & Direct Bundles',
-    logo: atLogo,
-    accentBg: 'bg-primary',
-    borderHover: 'hover:border-primary/50',
-    tagColor: 'text-blue-600 dark:text-blue-400 bg-blue-500/10',
-  },
+  { key: 'MTN', name: 'MTN', logo: mtnLogo, accent: 'bg-yellow-400', activeColor: 'border-yellow-500 bg-yellow-500/10 text-yellow-700 dark:text-yellow-400' },
+  { key: 'Telecel', name: 'Telecel', logo: telecelLogo, accent: 'bg-red-500', activeColor: 'border-red-500 bg-red-500/10 text-red-600 dark:text-red-400' },
+  { key: 'AirtelTigo', name: 'AirtelTigo', logo: atLogo, accent: 'bg-blue-600', activeColor: 'border-blue-600 bg-blue-600/10 text-blue-600 dark:text-blue-400' },
 ];
 
-export default function GuestNetworkPicker({ affiliateCode = '' }: { affiliateCode?: string }) {
-  const buildLink = (network: string) => {
+interface PriceItem {
+  id: string;
+  network: string;
+  product: string;
+  size: string;
+  price: number;
+}
+
+export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: string }) {
+  const [selectedNetwork, setSelectedNetwork] = useState<NetworkKey>('MTN');
+  const [priceItems, setPriceItems] = useState<PriceItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadPrices() {
+      try {
+        const { data, error } = await supabase
+          .from('public_price_items' as any)
+          .select('id, network, product, size, price')
+          .eq('product', 'Data')
+          .order('price', { ascending: true });
+
+        if (!error && data) {
+          setPriceItems(
+            (data as any[]).map((d) => ({ ...d, price: Number(d.price) }))
+          );
+        }
+      } catch (err) {
+        console.error('Failed to load prices on landing', err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadPrices();
+  }, []);
+
+  const buildLink = (network: string, bundleSize?: string) => {
     const params = new URLSearchParams({ network });
+    if (bundleSize) params.set('bundle', bundleSize);
     if (affiliateCode) params.set('ref', affiliateCode);
     return `/guest-buy?${params.toString()}`;
   };
 
+  // Filter bundles for selected network (take top 6 most popular sizes)
+  const currentBundles = useMemo(() => {
+    const filtered = priceItems.filter(
+      (p) => p.network.toLowerCase() === selectedNetwork.toLowerCase()
+    );
+    return filtered.slice(0, 6);
+  }, [priceItems, selectedNetwork]);
+
   return (
-    <section className="px-2 py-4 sm:py-6">
-      <div className="container mx-auto max-w-md sm:max-w-2xl">
+    <section className="px-4 py-4 sm:py-6">
+      <div className="container mx-auto max-w-md sm:max-w-3xl">
         {/* Section heading */}
         <motion.div
           initial="hidden"
@@ -67,73 +89,121 @@ export default function GuestNetworkPicker({ affiliateCode = '' }: { affiliateCo
           variants={fadeUp}
           className="text-center mb-5"
         >
-          <h2 className="text-base sm:text-lg font-display font-bold text-foreground tracking-tight">
-            Buy Without Creating an Account
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold mb-2">
+            <Zap className="w-3.5 h-3.5" /> Instant MoMo Checkout
+          </div>
+          <h2 className="text-xl sm:text-2xl font-display font-bold text-foreground">
+            Instant Data Bundles
           </h2>
-          <p className="text-xs text-muted-foreground mt-0.5">Select your preferred telecom network below.</p>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+            No registration needed. Select your network and bundle to buy now.
+          </p>
         </motion.div>
 
-        {/* Network cards */}
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true }}
-          variants={stagger}
-          className="grid grid-cols-1 sm:grid-cols-3 gap-3"
-        >
-          {PROVIDERS.map((p) => (
-            <motion.div key={p.key} variants={fadeUp}>
-              <Link to={buildLink(p.key)} className="block group h-full">
-                <div className={`h-full flex sm:flex-col items-center sm:items-start justify-between gap-3 p-4 rounded-2xl bg-card border border-border ${p.borderHover} hover:shadow-md hover:-translate-y-0.5 transition-all`}>
-                  <div className="flex items-center sm:flex-col sm:items-start gap-3 w-full">
-                    <div className={`w-12 h-12 rounded-xl ${p.accentBg} flex items-center justify-center shrink-0 shadow-xs`}>
-                      <img src={p.logo} alt={p.name} className="w-8 h-8 rounded-lg object-cover" />
-                    </div>
-                    <div className="flex-1 min-w-0 text-left">
-                      <div className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                        {p.name}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground leading-tight mt-0.5">
-                        {p.tagline}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="mt-auto pt-1 sm:pt-2 w-full flex items-center justify-end sm:justify-between text-xs font-semibold text-primary">
-                    <span className="hidden sm:inline-block text-[11px] text-muted-foreground">Select network</span>
-                    <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-primary group-hover:translate-x-0.5 transition-transform">
-                      Buy Data <ChevronRight className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
+        {/* Network Selector Tabs */}
+        <div className="grid grid-cols-3 gap-2 p-1.5 rounded-2xl bg-muted/60 border border-border mb-4">
+          {PROVIDERS.map((p) => {
+            const isSelected = selectedNetwork === p.key;
+            return (
+              <button
+                key={p.key}
+                type="button"
+                onClick={() => setSelectedNetwork(p.key)}
+                className={`flex items-center justify-center gap-2 py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                  isSelected
+                    ? 'bg-card text-foreground shadow-sm border border-border'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <div className={`w-5 h-5 rounded-md ${p.accent} flex items-center justify-center shrink-0`}>
+                  <img src={p.logo} alt={p.name} className="w-3.5 h-3.5 rounded object-cover" />
                 </div>
-              </Link>
-            </motion.div>
-          ))}
-        </motion.div>
+                <span>{p.name}</span>
+              </button>
+            );
+          })}
+        </div>
 
-        {/* Track Transaction Bar */}
+        {/* Live Bundles Grid */}
+        <div className="rounded-2xl border border-border bg-card/60 p-3 sm:p-4 mb-4">
+          {loading ? (
+            <div className="py-10 flex flex-col items-center justify-center text-muted-foreground">
+              <Loader2 className="w-6 h-6 animate-spin mb-2 text-primary" />
+              <p className="text-xs">Loading live bundle rates...</p>
+            </div>
+          ) : currentBundles.length > 0 ? (
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={selectedNetwork}
+                initial="hidden"
+                animate="visible"
+                exit="hidden"
+                variants={stagger}
+                className="grid grid-cols-2 sm:grid-cols-3 gap-2.5"
+              >
+                {currentBundles.map((b) => (
+                  <motion.div key={b.id} variants={fadeUp}>
+                    <Link
+                      to={buildLink(selectedNetwork, b.size)}
+                      className="group flex flex-col justify-between p-3 rounded-xl bg-card border border-border hover:border-primary/50 hover:shadow-md hover:-translate-y-0.5 transition-all"
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-base font-extrabold text-foreground tracking-tight">
+                          {b.size}
+                        </span>
+                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-primary/10 text-primary">
+                          No Expiry
+                        </span>
+                      </div>
+                      <div className="flex items-baseline justify-between mt-1">
+                        <span className="text-sm font-bold text-foreground">
+                          GH₵ {b.price.toFixed(2)}
+                        </span>
+                        <span className="text-[11px] font-semibold text-primary group-hover:translate-x-0.5 transition-transform flex items-center">
+                          Buy <ArrowRight className="w-3 h-3 ml-0.5" />
+                        </span>
+                      </div>
+                    </Link>
+                  </motion.div>
+                ))}
+              </motion.div>
+            </AnimatePresence>
+          ) : (
+            <div className="py-8 text-center text-muted-foreground text-xs">
+              No bundles available right now.
+            </div>
+          )}
+
+          {/* Full catalog link */}
+          <div className="mt-3.5 pt-3 border-t border-border/80 flex items-center justify-between text-xs">
+            <span className="text-muted-foreground">Looking for other sizes?</span>
+            <Link
+              to={buildLink(selectedNetwork)}
+              className="font-semibold text-primary hover:underline inline-flex items-center gap-1"
+            >
+              View all {selectedNetwork} packages <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </div>
+
+        {/* Track Transaction */}
         <motion.div
           initial="hidden"
           whileInView="visible"
           viewport={{ once: true }}
           variants={fadeUp}
-          className="mt-5"
+          className="text-center mt-4"
         >
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 p-3.5 rounded-2xl bg-card/60 backdrop-blur-xs border border-border">
-            <div className="text-left text-xs">
-              <span className="font-semibold text-foreground">Already placed an order?</span>{' '}
-              <span className="text-muted-foreground">Check your delivery and payment status.</span>
-            </div>
-            <Link to="/guest/track" className="w-full sm:w-auto">
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-full sm:w-auto h-8 px-3.5 text-xs font-semibold bg-background hover:bg-muted border-border rounded-xl shadow-2xs gap-1.5"
-              >
-                <Search className="w-3.5 h-3.5 text-muted-foreground" />
-                <span>Track Transaction</span>
-              </Button>
-            </Link>
-          </div>
+          <Link to="/guest/track">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-9 px-4 text-xs font-medium bg-card text-foreground border border-border hover:bg-muted hover:border-primary/40 rounded-lg"
+            >
+              <Search className="w-3.5 h-3.5 mr-1.5" />
+              Track Guest Order
+            </Button>
+          </Link>
         </motion.div>
 
         {/* Other Services */}
@@ -157,30 +227,30 @@ export default function GuestNetworkPicker({ affiliateCode = '' }: { affiliateCo
                 to: '/guest/checker',
                 icon: GraduationCap,
                 title: 'Result Checker',
-                desc: 'BECE & WASSCE Checkers',
-                cta: 'Buy Checker',
+                desc: 'BECE & WASSCE',
+                cta: 'Buy now',
                 tone: 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-300',
               },
               {
                 to: affiliateCode ? `/guest/afa?ref=${encodeURIComponent(affiliateCode)}` : '/guest/afa',
                 icon: UserPlus,
                 title: 'MTN AFA',
-                desc: 'Quick registration for lines',
-                cta: 'Register Line',
+                desc: 'Quick registration',
+                cta: 'Register',
                 tone: 'bg-yellow-500/15 text-yellow-600 dark:text-yellow-300',
               },
             ].map(({ to, icon: Icon, title, desc, cta, tone }) => (
               <Link key={title} to={to} className="block group">
-                <div className="h-full flex flex-col gap-2.5 p-3.5 sm:p-4 rounded-2xl bg-card border border-border hover:border-primary/40 hover:shadow-md hover:-translate-y-0.5 transition-all">
-                  <div className={`w-10 h-10 rounded-xl ${tone} flex items-center justify-center`}>
+                <div className="h-full flex flex-col gap-3 p-4 rounded-2xl bg-card border border-border hover:border-primary/40 hover:shadow-md hover:-translate-y-0.5 transition-all">
+                  <div className={`w-11 h-11 rounded-xl ${tone} flex items-center justify-center`}>
                     <Icon className="w-5 h-5" />
                   </div>
                   <div className="text-left">
-                    <div className="text-sm font-bold text-foreground leading-tight">{title}</div>
-                    <div className="text-[11px] text-muted-foreground mt-0.5">{desc}</div>
+                    <div className="text-sm font-semibold text-foreground leading-tight">{title}</div>
+                    <div className="text-xs text-muted-foreground mt-0.5">{desc}</div>
                   </div>
-                  <div className="mt-auto pt-1 inline-flex items-center gap-1 text-[11.5px] font-bold text-primary">
-                    {cta} <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  <div className="mt-auto inline-flex items-center gap-1 text-xs font-semibold text-primary">
+                    {cta} <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                   </div>
                 </div>
               </Link>
