@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { Link, useSearchParams, Navigate } from 'react-router-dom';
+﻿import { useEffect } from 'react';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -9,177 +9,154 @@ import logo from '@/assets/logo.png';
 import InstallBanner from '@/components/InstallBanner';
 import GuestNetworkPicker from '@/components/landing/GuestNetworkPicker';
 
-const fadeUp = { hidden: { opacity: 0, y: 16 }, visible: { opacity: 1, y: 0 } };
-const stagger = { visible: { transition: { staggerChildren: 0.06 } } };
+const fadeUp = { hidden: { opacity: 0, y: 12 }, visible: { opacity: 1, y: 0 } };
+const stagger = { visible: { transition: { staggerChildren: 0.05 } } };
 
 const WHATSAPP_NUMBER = '+233543761951';
-const WHATSAPP_CHAT_LINK = 'https://wa.me/233543761951?text=' + encodeURIComponent('Hi DATA360, I need help with an order/data bundle');
+const WHATSAPP_DIGITS = '233543761951';
 
 export default function LandingPage() {
   const { theme, toggleTheme } = useTheme();
-  const { user, loading } = useAuth();
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  // Instant redirect for logged-in users straight to their dashboard
+  useEffect(() => {
+    if (user) {
+      navigate(user.role === 'admin' ? '/admin' : '/dashboard', { replace: true });
+    }
+  }, [user, navigate]);
 
   const affiliateCode = searchParams.get('ref') || searchParams.get('affiliate') || '';
 
-  if (!loading && user) {
-    return <Navigate to={user.role === 'admin' ? '/admin' : '/dashboard'} replace />;
-  }
-
   return (
-    <div className="min-h-screen font-body premium-app-shell text-foreground flex flex-col justify-between relative overflow-x-hidden">
-      {/* Ambient background glow */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[340px] bg-primary/10 blur-[130px] rounded-full pointer-events-none -z-10" />
+    <div className="min-h-screen font-body premium-app-shell text-foreground">
+      {/* Compact Navbar */}
+      <nav className="sticky top-0 z-50 premium-topbar border-b border-border">
+        <div className="container mx-auto px-4 py-2.5 flex items-center justify-between">
+          <Link to="/" className="flex items-center gap-2">
+            <img src={logo} alt="DATA360" className="w-7 h-7 rounded-lg object-cover" />
+            <span className="font-display font-semibold text-base text-foreground tracking-tight">
+              DATA360
+            </span>
+          </Link>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggleTheme}
+            className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted"
+            aria-label="Toggle theme"
+          >
+            {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </Button>
+        </div>
+      </nav>
 
-      {/* Hero Section */}
-      <section className="px-4 pt-10 pb-6 sm:pt-14 sm:pb-8">
+      {/* Hero Section — streamlined & decluttered */}
+      <section className="px-4 pt-8 pb-4 sm:pt-12 sm:pb-6">
         <motion.div
           initial="hidden"
           animate="visible"
           variants={stagger}
-          className="max-w-2xl mx-auto text-center"
+          className="max-w-xl mx-auto text-center"
         >
-          {/* Live Status Pill */}
-          <motion.div variants={fadeUp} className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-semibold mb-4 shadow-2xs">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Automated Instant Delivery � Online 24/7</span>
+          <motion.div variants={fadeUp} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-semibold mb-3">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            Automated Delivery · Active 24/7
           </motion.div>
 
-          {/* Logo + Brand Name Centerpiece */}
-          <motion.div
+          <motion.h1
             variants={fadeUp}
-            className="flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-4 mb-3"
+            className="text-4xl sm:text-5xl font-display font-extrabold tracking-tight mb-2.5 leading-tight"
           >
-            <img
-              src={logo}
-              alt="DATA360"
-              className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover shadow-sm flex-shrink-0"
-            />
-            <h1 className="text-4xl sm:text-6xl font-display font-extrabold tracking-tight leading-none text-foreground flex items-center justify-center">
-              <span>DATA</span>
-              <span className="text-primary ml-0.5">360</span>
-            </h1>
-          </motion.div>
+            <span className="text-foreground">DATA</span>
+            <span className="text-primary">360</span>
+          </motion.h1>
 
           <motion.p
             variants={fadeUp}
-            className="text-sm sm:text-base text-muted-foreground mb-6 max-w-xl mx-auto px-2 leading-relaxed"
+            className="text-xs sm:text-sm text-muted-foreground mb-4 max-w-md mx-auto leading-relaxed"
           >
-            Affordable data bundles, AFA registration, and BECE/WASSCE result checkers with automated delivery and instant support.
+            Affordable data bundles, AFA registration, and result checkers delivered instantly to your phone.
           </motion.p>
 
-          {/* Action CTAs */}
-          <motion.div variants={fadeUp} className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
-            {user ? (
-              <Link to="/dashboard">
-                <Button
-                  size="sm"
-                  className="h-10 px-6 text-sm font-semibold gradient-primary text-primary-foreground border-0 rounded-xl shadow-md hover:shadow-lg transition-all hover:opacity-95"
-                >
-                  Go to Dashboard <ArrowRight className="w-4 h-4 ml-1.5" />
-                </Button>
-              </Link>
-            ) : (
-              <>
-                <Link
-                  to={
-                    affiliateCode
-                      ? `/auth?tab=signup&ref=${encodeURIComponent(affiliateCode)}`
-                      : '/auth?tab=signup'
-                  }
-                >
-                  <Button
-                    size="sm"
-                    className="h-10 px-5 text-sm font-semibold gradient-primary text-primary-foreground border-0 rounded-xl shadow-md hover:shadow-lg transition-all hover:opacity-95"
-                  >
-                    Create Account <ArrowRight className="w-3.5 h-3.5 ml-1" />
-                  </Button>
-                </Link>
-                <Link to={affiliateCode ? `/auth?ref=${encodeURIComponent(affiliateCode)}` : '/auth'}>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-10 px-5 text-sm font-semibold border-border bg-card/80 backdrop-blur-xs text-foreground hover:bg-muted rounded-xl shadow-2xs"
-                  >
-                    Sign In
-                  </Button>
-                </Link>
-                <a
-                  href={WHATSAPP_CHAT_LINK}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-block"
-                >
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-10 px-4 text-sm font-semibold border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 rounded-xl gap-2 shadow-2xs transition-all"
-                  >
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <MessageCircle className="w-4 h-4 text-emerald-500" />
-                    <span>Chat with Admin</span>
-                  </Button>
-                </a>
-              </>
-            )}
+          {/* Clean Dual CTAs */}
+          <motion.div variants={fadeUp} className="flex items-center justify-center gap-2 mb-4">
+            <Link
+              to={
+                affiliateCode
+                  ? `/auth?tab=signup&ref=${encodeURIComponent(affiliateCode)}`
+                  : '/auth?tab=signup'
+              }
+            >
+              <Button
+                size="sm"
+                className="h-9 px-4 text-xs sm:text-sm font-semibold gradient-primary text-primary-foreground border-0 rounded-lg shadow-sm"
+              >
+                Create Account <ArrowRight className="w-3.5 h-3.5 ml-1" />
+              </Button>
+            </Link>
+            <Link to={affiliateCode ? `/auth?ref=${encodeURIComponent(affiliateCode)}` : '/auth'}>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-9 px-4 text-xs sm:text-sm font-semibold border-border bg-card text-foreground hover:bg-muted rounded-lg"
+              >
+                Sign In
+              </Button>
+            </Link>
           </motion.div>
 
-          {/* Trust Badges */}
-          <motion.ul
+          {/* Sleek single-strip trust indicators */}
+          <motion.div
             variants={fadeUp}
-            className="mt-6 flex flex-wrap items-center justify-center gap-2"
+            className="flex items-center justify-center gap-4 text-[11px] text-muted-foreground/80 font-medium"
           >
-            {[
-              { icon: Zap, label: 'Instant auto-delivery' },
-              { icon: ShieldCheck, label: 'Secure Paystack payment' },
-              { icon: RotateCcw, label: 'Automatic refunds' },
-            ].map(({ icon: Icon, label }) => (
-              <li
-                key={label}
-                className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card/70 backdrop-blur-xs px-3 py-1 text-[11px] sm:text-xs font-medium text-muted-foreground shadow-2xs"
-              >
-                <Icon className="w-3.5 h-3.5 text-primary" />
-                {label}
-              </li>
-            ))}
-          </motion.ul>
+            <span className="inline-flex items-center gap-1">
+              <Zap className="w-3 h-3 text-amber-500" /> Instant Delivery
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <ShieldCheck className="w-3 h-3 text-emerald-500" /> Secure Paystack
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <RotateCcw className="w-3 h-3 text-blue-500" /> Auto Refunds
+            </span>
+          </motion.div>
         </motion.div>
-
-        {/* Guest Purchase Section */}
-        <div className="max-w-2xl mx-auto mt-6">
-          <GuestNetworkPicker affiliateCode={affiliateCode} />
-        </div>
       </section>
 
-      {/* Footer & Contacts */}
-      <footer className="mt-8 border-t border-border bg-card/40 backdrop-blur-xs py-8 px-4">
-        <div className="container max-w-2xl mx-auto">
-          <div className="flex items-center gap-2 mb-4">
-            <span className="h-px flex-1 bg-border" />
-            <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+      {/* Guest network picker & live color-themed bundles */}
+      <GuestNetworkPicker affiliateCode={affiliateCode} />
+
+      {/* Footer / Contact */}
+      <footer className="mt-8 pb-20 pt-2">
+        <div className="container mx-auto px-4 max-w-md sm:max-w-3xl">
+          <div className="flex items-center gap-3 mb-3">
+            <span className="h-px flex-1 bg-border/60" />
+            <h3 className="text-[11px] uppercase tracking-[0.14em] font-semibold text-muted-foreground">
               Contact & Support
-            </span>
-            <span className="h-px flex-1 bg-border" />
+            </h3>
+            <span className="h-px flex-1 bg-border/60" />
           </div>
 
-          <ul className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <ul className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {[
               {
-                href: WHATSAPP_CHAT_LINK,
+                href: `https://wa.me/${WHATSAPP_DIGITS}`,
                 external: true,
                 icon: MessageCircle,
                 title: 'WhatsApp',
                 value: WHATSAPP_NUMBER,
                 desc: 'Chat with Admin',
-                iconClass: 'text-green-600 dark:text-green-400',
-                badge: 'Live',
+                iconClass: 'text-emerald-600 dark:text-emerald-400',
               },
               {
                 href: 'mailto:support@buy-data360.com',
                 icon: LifeBuoy,
                 title: 'Support',
                 value: 'support@buy-data360.com',
-                desc: 'Help & refunds',
+                desc: 'Help & complaints',
                 iconClass: 'text-blue-600 dark:text-blue-400',
               },
               {
@@ -187,7 +164,7 @@ export default function LandingPage() {
                 icon: Tag,
                 title: 'Sales',
                 value: 'sales@buy-data360.com',
-                desc: 'Bulk packages',
+                desc: 'Bulk purchases',
                 iconClass: 'text-amber-600 dark:text-amber-400',
               },
               {
@@ -198,67 +175,31 @@ export default function LandingPage() {
                 desc: 'General info',
                 iconClass: 'text-purple-600 dark:text-purple-400',
               },
-            ].map(({ href, external, icon: Icon, title, value, desc, iconClass, badge }) => (
+            ].map(({ href, external, icon: Icon, title, value, desc, iconClass }) => (
               <li key={title}>
                 <a
                   href={href}
                   {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                  className="h-full flex flex-col gap-2 p-3.5 rounded-2xl bg-card border border-border hover:border-primary/40 hover:shadow-md transition-all group relative"
+                  className="h-full flex flex-col gap-1.5 p-3 rounded-xl bg-card border border-border/80 hover:border-primary/40 hover:shadow-sm transition-all"
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="w-8 h-8 rounded-xl bg-muted flex items-center justify-center">
-                      <Icon className={`w-4 h-4 ${iconClass}`} />
-                    </div>
-                    {badge && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                        {badge}
-                      </span>
-                    )}
+                  <div className="w-8 h-8 rounded-lg bg-muted/60 flex items-center justify-center">
+                    <Icon className={`w-3.5 h-3.5 ${iconClass}`} />
                   </div>
                   <div className="min-w-0 text-left">
-                    <div className="text-[12px] font-semibold text-foreground leading-tight group-hover:text-primary transition-colors">{title}</div>
-                    <div className="text-[10.5px] text-muted-foreground leading-tight mt-0.5">{desc}</div>
-                    <div className="text-[11px] text-foreground/80 truncate mt-1.5 font-medium">{value}</div>
+                    <div className="text-xs font-semibold text-foreground leading-tight">{title}</div>
+                    <div className="text-[10px] text-muted-foreground leading-tight mt-0.5">{desc}</div>
+                    <div className="text-[10px] text-foreground/80 truncate mt-1">{value}</div>
                   </div>
                 </a>
               </li>
             ))}
           </ul>
 
-          {/* Bottom Bar: Copyright + Theme Toggle */}
-          <div className="flex items-center justify-between mt-6 pt-4 border-t border-border/50 text-[11px] text-muted-foreground">
-            <span>� {new Date().getFullYear()} DATA360. All rights reserved.</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={toggleTheme}
-              className="h-7 px-2.5 gap-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg"
-              aria-label="Toggle theme"
-            >
-              {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5" />}
-              <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
-            </Button>
-          </div>
+          <p className="text-[10px] text-muted-foreground text-center mt-4">
+            © {new Date().getFullYear()} DATA360. All rights reserved.
+          </p>
         </div>
       </footer>
-
-      {/* Floating Instant WhatsApp Button for Guests */}
-      <div className="fixed bottom-5 right-4 sm:bottom-6 sm:right-6 z-50 flex items-center gap-2.5 group">
-        <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card/95 backdrop-blur-md border border-border text-xs font-semibold text-foreground shadow-lg group-hover:border-emerald-500/40 transition-all pointer-events-none">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          Chat with Admin
-        </span>
-        <a
-          href={WHATSAPP_CHAT_LINK}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="w-12 h-12 rounded-full bg-[#25D366] text-white shadow-lg hover:shadow-xl hover:scale-105 active:scale-95 flex items-center justify-center transition-all"
-          aria-label="Chat with Admin on WhatsApp"
-        >
-          <MessageCircle className="w-6 h-6 fill-white text-white" />
-        </a>
-      </div>
-
       <InstallBanner />
     </div>
   );
