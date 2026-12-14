@@ -22,8 +22,7 @@ const mainLinks = [
   { to: '/buy-data', label: 'Buy Data', icon: ShoppingCart },
   { to: '/checker', label: 'Results Checker', icon: FileSearch },
   { to: '/afa', label: 'MTN AFA Registration', icon: UserPlus },
-  { to: '/orders', label: 'Orders', icon: History },
-  { to: '/refunds', label: 'Refunds', icon: RotateCcw },
+  { to: '/orders', label: 'Orders & Refunds', icon: History },
 ];
 
 const financeLinks = [
@@ -35,7 +34,6 @@ const financeLinks = [
 
 
 const settingsLinks = [
-  { to: '/developer-api', label: 'Developer API', icon: KeyRound },
   { to: '/support', label: 'Live Support', icon: LifeBuoy },
   { to: '/account', label: 'Account', icon: Settings },
 ];
@@ -299,7 +297,7 @@ export function CustomerLayout({ children }: { children: React.ReactNode }) {
               {[
                 { to: '/dashboard', label: 'Home', icon: LayoutDashboard },
                 { to: '/buy-data', label: 'Buy Data', icon: ShoppingCart },
-                { to: '/orders', label: 'Orders', icon: History },
+                { to: '/orders', label: 'Orders & Refunds', icon: History },
                 { to: '/wallet', label: 'Wallet', icon: Wallet },
               ].map(item => {
                 const active = location.pathname === item.to;

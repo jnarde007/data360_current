@@ -1,7 +1,7 @@
-import { Toaster } from "@/components/ui/toaster";
+﻿import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
@@ -105,7 +105,7 @@ const App = () => (
               <Route path="/dashboard" element={<ProtectedRoute><CustomerDashboard /></ProtectedRoute>} />
               <Route path="/buy-data" element={<ProtectedRoute><BuyDataPage /></ProtectedRoute>} />
               <Route path="/orders" element={<ProtectedRoute><OrdersPage /></ProtectedRoute>} />
-              <Route path="/refunds" element={<ProtectedRoute><RefundsPage /></ProtectedRoute>} />
+              <Route path="/refunds" element={<ProtectedRoute><Navigate to="/orders?tab=refunds" replace /></ProtectedRoute>} />
               <Route path="/developer-api" element={<ProtectedRoute><DeveloperApiPage /></ProtectedRoute>} />
               <Route path="/developer-api/docs" element={<ProtectedRoute><DeveloperApiDocsPage /></ProtectedRoute>} />
               <Route path="/topup" element={<ProtectedRoute><TopupPage /></ProtectedRoute>} />

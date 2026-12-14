@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+﻿import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { CustomerLayout } from '@/components/CustomerLayout';
 import { Button } from '@/components/ui/button';
@@ -6,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
-import { User, Shield, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { User, Shield, KeyRound, ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { normalizePhone, isValidPhone, PHONE_ERROR_MESSAGE } from '@/lib/validation';
 
@@ -257,6 +258,30 @@ export default function AccountPage() {
           <Button onClick={handleChangePassword} disabled={changingPw} variant="outline">
             {changingPw ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Updating...</> : 'Update Password'}
           </Button>
+          </motion.div>
+        </section>
+        {/* Developer API & Webhooks */}
+        <section>
+          <div className="flex items-center gap-2 mb-3">
+            <h2 className="text-sm lg:text-base font-display font-bold text-foreground">Developer Tools</h2>
+            <div className="flex-1 h-px bg-border/60" />
+          </div>
+          <motion.div initial="hidden" animate="visible" variants={fadeUp} transition={{ duration: 0.4, delay: 0.15 }}
+            className="glass-card p-5 sm:p-6 card-hover card-shine flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="icon-box icon-box-lg icon-box-teal shrink-0">
+                <KeyRound className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-display font-semibold text-foreground text-sm sm:text-base">Developer API & Webhooks</h3>
+                <p className="text-xs text-muted-foreground mt-0.5">Manage API keys, webhooks, and automated purchases</p>
+              </div>
+            </div>
+            <Link to="/developer-api" className="shrink-0">
+              <Button variant="outline" className="w-full sm:w-auto gap-1.5 rounded-xl text-xs sm:text-sm">
+                Manage Keys <ArrowRight className="w-3.5 h-3.5" />
+              </Button>
+            </Link>
           </motion.div>
         </section>
       </div>
