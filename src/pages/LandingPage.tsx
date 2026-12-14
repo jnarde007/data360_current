@@ -1,9 +1,13 @@
-﻿import { Link, useSearchParams } from 'react-router-dom';
+﻿import { useState, useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
-import { Sun, Moon, ArrowRight, MessageCircle, LifeBuoy, Tag, Mail, Store, Zap, ShieldCheck, RotateCcw, ChevronRight } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { 
+  Sun, Moon, ArrowRight, MessageCircle, Users, Mail, Zap, ShieldCheck, RotateCcw, X, ExternalLink
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { supabase } from '@/integrations/supabase/client';
 import logo from '@/assets/logo.png';
 import InstallBanner from '@/components/InstallBanner';
 import GuestNetworkPicker from '@/components/landing/GuestNetworkPicker';
@@ -18,8 +22,21 @@ export default function LandingPage() {
   const { theme, toggleTheme } = useTheme();
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
+  const [contactOpen, setContactOpen] = useState(false);
+  const [channelUrl, setChannelUrl] = useState('');
 
   const affiliateCode = searchParams.get('ref') || searchParams.get('affiliate') || '';
+
+  useEffect(() => {
+    supabase
+      .from('platform_settings')
+      .select('key, value')
+      .eq('key', 'whatsapp_channel_url')
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data?.value) setChannelUrl(data.value);
+      });
+  }, []);
 
   return (
     <div className="min-h-screen font-body premium-app-shell text-foreground">
@@ -45,7 +62,7 @@ export default function LandingPage() {
       </nav>
 
       {/* Hero */}
-      <section className="px-4 pt-10 pb-6 sm:pt-14 sm:pb-8">
+      <section className="px-4 pt-10 pb-4 sm:pt-14 sm:pb-6">
         <motion.div
           initial="hidden"
           animate="visible"
@@ -126,13 +143,13 @@ export default function LandingPage() {
         </motion.div>
       </section>
 
-      {/* Guest network picker + other services */}
+      {/* Guest live bundles + Other Services */}
       <GuestNetworkPicker affiliateCode={affiliateCode} />
 
-      {/* Footer / Contact */}
-      <footer className="mt-6 pb-24 pt-2">
+      {/* Footer / Clean WhatsApp Contact */}
+      <footer className="mt-8 pb-20 pt-2">
         <div className="container mx-auto px-4 max-w-md sm:max-w-3xl">
-          <div className="flex items-center gap-3 mb-2.5">
+          <div className="flex items-center gap-3 mb-3">
             <span className="h-px flex-1 bg-border" />
             <h3 className="text-[11px] uppercase tracking-[0.14em] font-semibold text-muted-foreground">
               Contact & Support
@@ -140,79 +157,142 @@ export default function LandingPage() {
             <span className="h-px flex-1 bg-border" />
           </div>
 
-          {/* Primary WhatsApp Direct Chat Strip */}
-          <a
-            href={`https://wa.me/${WHATSAPP_DIGITS}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-between gap-3 px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-xl bg-card border border-border hover:border-emerald-500/40 hover:bg-emerald-500/[0.02] transition-all group"
+          {/* Clean Contact Action Bar */}
+          <div 
+            onClick={() => setContactOpen(true)}
+            className="group cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl bg-card border border-border hover:border-emerald-500/50 hover:shadow-md transition-all"
           >
-            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <MessageCircle className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#25D366]/15 flex items-center justify-center text-[#25D366] shrink-0">
+                <MessageCircle className="w-5 h-5" />
               </div>
-              <div className="min-w-0 text-left">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs sm:text-sm font-semibold text-foreground">WhatsApp Support</span>
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    Online
+              <div className="text-left min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-foreground">Contact & Community</span>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Online
                   </span>
                 </div>
-                <div className="text-[10px] sm:text-xs text-muted-foreground truncate">{WHATSAPP_NUMBER} · Instant response</div>
+                <p className="text-xs text-muted-foreground truncate mt-0.5">
+                  Tap to chat with Admin, join WhatsApp channel, or email support
+                </p>
               </div>
             </div>
-            <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-0.5 shrink-0 group-hover:translate-x-0.5 transition-transform">
-              Chat <ChevronRight className="w-3.5 h-3.5" />
-            </span>
-          </a>
 
-          {/* Secondary Email Channels (Compact 3-column chips) */}
-          <div className="grid grid-cols-3 gap-2 mt-2">
-            {[
-              {
-                href: 'mailto:support@buy-data360.com',
-                icon: LifeBuoy,
-                title: 'Support',
-                desc: 'Complaints',
-                tone: 'bg-blue-500/10 text-blue-600 dark:text-blue-400',
-              },
-              {
-                href: 'mailto:sales@buy-data360.com',
-                icon: Tag,
-                title: 'Sales',
-                desc: 'Bulk orders',
-                tone: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
-              },
-              {
-                href: 'mailto:info@buy-data360.com',
-                icon: Mail,
-                title: 'General',
-                desc: 'Inquiries',
-                tone: 'bg-purple-500/10 text-purple-600 dark:text-purple-400',
-              },
-            ].map(({ href, icon: Icon, title, desc, tone }) => (
-              <a
-                key={title}
-                href={href}
-                className="flex items-center gap-2 p-2 sm:px-3 sm:py-2 rounded-xl bg-card border border-border hover:border-primary/40 transition-all text-left group"
-              >
-                <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg ${tone} flex items-center justify-center shrink-0`}>
-                  <Icon className="w-3.5 h-3.5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[11px] sm:text-xs font-semibold text-foreground truncate">{title}</div>
-                  <div className="text-[9px] sm:text-[10px] text-muted-foreground truncate hidden xs:block">{desc}</div>
-                </div>
-              </a>
-            ))}
+            <Button
+              type="button"
+              size="sm"
+              className="w-full sm:w-auto h-8 px-4 text-xs font-semibold !bg-[#25D366] hover:!bg-[#20bd5a] text-white !bg-none border-0 rounded-xl shrink-0"
+            >
+              <MessageCircle className="w-3.5 h-3.5 mr-1" /> Contact Us
+            </Button>
           </div>
 
-          <p className="text-[11px] text-muted-foreground text-center mt-4">
-            © {new Date().getFullYear()} DATA360
+          <p className="text-[11px] text-muted-foreground text-center mt-5">
+            © {new Date().getFullYear()} DATA360. All rights reserved.
           </p>
         </div>
       </footer>
+
+      {/* WhatsApp / Contact Modal Sheet */}
+      <AnimatePresence>
+        {contactOpen && (
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 16 }}
+              transition={{ duration: 0.18 }}
+              className="w-full max-w-sm rounded-3xl bg-card border border-border p-4 sm:p-5 shadow-2xl relative"
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-border">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-[#25D366]/15 flex items-center justify-center text-[#25D366]">
+                    <MessageCircle className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground">Contact & Community</h3>
+                    <p className="text-[11px] text-muted-foreground">Select an option to connect with us</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setContactOpen(false)}
+                  className="w-7 h-7 rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex flex-col gap-2.5 mt-3.5">
+                {/* 1. Chat with Admin */}
+                <a
+                  href={`https://wa.me/${WHATSAPP_DIGITS}?text=${encodeURIComponent('Hello DATA360 Admin, I need assistance.')}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => setContactOpen(false)}
+                  className="flex items-center gap-3 p-3 rounded-2xl bg-muted/50 hover:bg-muted border border-border/60 hover:border-emerald-500/40 transition-all group"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-[#25D366] text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <MessageCircle className="w-5 h-5" />
+                  </div>
+                  <div className="flex-1 min-w-0 text-left">
+                    <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                      Chat with WhatsApp Admin
+                      <ExternalLink className="w-3 h-3 text-muted-foreground group-hover:text-foreground" />
+                    </div>
+                    <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                      {WHATSAPP_NUMBER} · Direct live assistance
+                    </p>
+                  </div>
+                </a>
+
+                {/* 2. Join WhatsApp Channel */}
+                <a
+                  href={channelUrl || `https://wa.me/${WHATSAPP_DIGITS}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => setContactOpen(false)}
+                  className="flex items-center gap-3 p-3 rounded-2xl bg-muted/50 hover:bg-muted border border-border/60 hover:border-emerald-500/40 transition-all group"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-[#25D366]/20 text-[#25D366] flex items-center justify-center shrink-0">
+                    <Users className="w-5 h-5" />
+                  </div>
+                  <div className="flex-1 min-w-0 text-left">
+                    <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                      Join WhatsApp Channel
+                      <ExternalLink className="w-3 h-3 text-muted-foreground group-hover:text-foreground" />
+                    </div>
+                    <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                      Daily discounts, updates & community news
+                    </p>
+                  </div>
+                </a>
+
+                {/* 3. Email Support */}
+                <a
+                  href="mailto:support@buy-data360.com"
+                  onClick={() => setContactOpen(false)}
+                  className="flex items-center gap-3 p-3 rounded-2xl bg-muted/50 hover:bg-muted border border-border/60 hover:border-primary/40 transition-all group"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    <Mail className="w-5 h-5" />
+                  </div>
+                  <div className="flex-1 min-w-0 text-left">
+                    <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                      Email Support Desk
+                      <ExternalLink className="w-3 h-3 text-muted-foreground group-hover:text-foreground" />
+                    </div>
+                    <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                      support@buy-data360.com · Inquiries & refunds
+                    </p>
+                  </div>
+                </a>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
       <InstallBanner />
     </div>
   );
