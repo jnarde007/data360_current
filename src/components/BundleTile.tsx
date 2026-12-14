@@ -12,8 +12,9 @@ type NetworkKey = 'MTN' | 'Telecel' | 'AirtelTigo';
 
 function resolveNetwork(net: string): NetworkKey {
   const upper = (net || '').toUpperCase();
-  if (upper.includes('TEL')) return 'Telecel';
-  if (upper.includes('AIR') || upper === 'AT' || upper === 'ATL') return 'AirtelTigo';
+  // Check AirtelTigo / AT first because "AIRTELTIGO" contains "TEL"
+  if (upper.includes('AIR') || upper.startsWith('AT') || upper === 'ATL') return 'AirtelTigo';
+  if (upper.includes('TELE') || upper.includes('VODA')) return 'Telecel';
   return 'MTN';
 }
 
@@ -70,7 +71,6 @@ export function BundleTile({ network, size, price, active, onClick }: Props) {
           : `${theme.borderInactive} hover:-translate-y-0.5`
       }`}
     >
-      {/* Top row: size + check or subtle badge */}
       <div className="flex items-center justify-between gap-1 w-full">
         <span className="text-sm sm:text-base font-display font-extrabold text-foreground tracking-tight leading-tight">
           {size}
@@ -86,7 +86,6 @@ export function BundleTile({ network, size, price, active, onClick }: Props) {
         )}
       </div>
 
-      {/* Bottom row: price */}
       <div className="mt-2 pt-1.5 border-t border-border/40 flex items-center justify-between gap-1 w-full">
         <span className="text-[9px] text-muted-foreground font-medium">Price</span>
         <span className={`text-xs sm:text-sm font-bold tracking-tight ${theme.priceText}`}>
