@@ -20,85 +20,16 @@ interface AnnouncementData {
 export function SiteAnnouncementBanner() {
   const location = useLocation();
 
-  // Hide on support chat routes
-  const isChatPage = location.pathname.startsWith('/support') || location.pathname.startsWith('/admin/support');
-  if (isChatPage) return null;
+  // Suppress banner on all auth pages (login, signup, reset password, email verification), admin, and support
+  const isAuthRoute = [
+    '/login',
+    '/signup',
+    '/auth',
+    '/reset-password',
+    '/verify-email'
+  ].some((route) => location.pathname === route || location.pathname.startsWith(route + '/'));
 
-  const [data, setData] = useState<AnnouncementData>({
-    enabled: false,
-    title: "",
-    message: "",
-    type: "warning",
-  });
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
-
-  useEffect(() => {
-    fetchAnnouncement();
-  }, [location.pathname]);
-
-  const fetchAnnouncement = async () => {
-    try {
-      const { data: rows, error } = await supabase
-        .from("platform_settings")
-        .select("key, value")
-        .in("key", [
-          "announcement_enabled",
-          "announcement_title",
-          "announcement_message",
-          "announcement_type",
-        ]);
-
-      if (error) throw error;
-
-      if (rows) {
-        const rowMap = new Map(rows.map((r) => [r.key, r.value]));
-        setData({
-          enabled: rowMap.get("announcement_enabled") === "true",
-          title: rowMap.get("announcement_title") || "NOTICE",
-          message: rowMap.get("announcement_message") || "",
-          type: (rowMap.get("announcement_type") as any) || "warning",
-        });
-      }
-    } catch (err) {
-      console.error("Failed to fetch announcement:", err);
-    }
-  };
-
-  if (!data.enabled || !data.message || dismissed) {
-    return null;
-  }
-
-  const getTheme = () => {
-    switch (data.type) {
-      case "destructive":
-        return {
-          banner: "bg-rose-600 text-white border-b border-rose-700",
-          badge: "bg-white text-rose-700 font-bold",
-          icon: <AlertCircle className="w-3.5 h-3.5 shrink-0 text-white" />,
-          pill: "bg-white text-rose-700 hover:bg-rose-50 shadow-xs border border-white/60",
-        };
-      case "info":
-        return {
-          banner: "bg-sky-600 text-white border-b border-sky-700",
-          badge: "bg-white text-sky-700 font-bold",
-          icon: <Info className="w-3.5 h-3.5 shrink-0 text-white" />,
-          pill: "bg-white text-sky-700 hover:bg-sky-50 shadow-xs border border-white/60",
-        };
-      case "warning":
-      default:
-        return {
-          banner: "bg-amber-400 text-amber-950 border-b border-amber-500",
-          badge: "bg-amber-950 text-white font-bold",
-          icon: <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-950" />,
-          pill: "bg-amber-950 text-white hover:bg-amber-900 shadow-xs border border-amber-950/20",
-        };
-    }
-  };
-
-  const theme = getTheme();
-
-  if (location.pathname.startsWith('/admin')) {
+  if (isAuthRoute || location.pathname.startsWith('/admin') || location.pathname.startsWith('/support')) {
     return null;
   }
 
