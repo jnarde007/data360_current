@@ -302,39 +302,7 @@ export default function OrdersPage() {
               </div>
               <motion.div initial="hidden" animate="visible" variants={fadeUp} transition={{ duration: 0.4, delay: 0.1 }}
                 className="glass-card p-3 sm:p-4 space-y-3 card-shine">
-                            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-muted/50 border border-border/50 max-w-fit mb-2">
-                {[
-                  { id: 'all', label: 'All Orders' },
-                  { id: 'processing', label: 'In Progress' },
-                  { id: 'delivered', label: 'Delivered' },
-                  { id: 'failed', label: 'Refunds & Issues' },
-                ].map(t => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => {
-                      if (t.id === 'failed') {
-                        setStatusFilter('failed');
-                      } else if (t.id === 'processing') {
-                        setStatusFilter('processing');
-                      } else if (t.id === 'delivered') {
-                        setStatusFilter('delivered');
-                      } else {
-                        setStatusFilter('all');
-                      }
-                      setSearchParams({ tab: t.id });
-                      setCurrentPage(1);
-                    }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                      (searchParams.get('tab') === t.id || (!searchParams.get('tab') && t.id === 'all'))
-                        ? 'bg-card text-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
+                            
               <DateFilter datePreset={datePreset} customDate={customDate} onPresetChange={p => { setDatePreset(p); setCurrentPage(1); }} onCustomDateChange={d => { setCustomDate(d); setCurrentPage(1); }} />
               <div className="flex flex-col sm:flex-row gap-3">
                 <div className="relative flex-1">

@@ -81,7 +81,7 @@ export default function CustomerAuthPage() {
   return (
     <div className="min-h-dvh w-full flex flex-col sm:items-center sm:justify-center bg-[#2563EB] sm:bg-slate-900/40 sm:dark:bg-slate-950/80 sm:p-6 sm:py-12">
       {/* ── MOBILE BLUE HEADER (Takes ~1/3 of the phone screen, ONLY 'Sign In') ── */}
-      <header className="sm:hidden min-h-[30vh] flex flex-col justify-end items-center pb-8 pt-12 px-6 bg-gradient-to-b from-blue-700 via-blue-600 to-[#2563EB] text-white">
+      <header className="sm:hidden min-h-[20vh] max-h-[160px] flex flex-col justify-end items-center pb-5 pt-8 px-6 bg-gradient-to-b from-blue-700 via-blue-600 to-[#2563EB] text-white">
         <h1 className="text-3xl font-extrabold tracking-tight drop-shadow-sm">
           {tab === 'login' ? 'Sign In' : 'Create Account'}
         </h1>

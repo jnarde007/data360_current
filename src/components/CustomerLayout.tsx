@@ -23,7 +23,6 @@ const mainLinks = [
   { to: '/checker', label: 'Results Checker', icon: FileSearch },
   { to: '/afa', label: 'MTN AFA Registration', icon: UserPlus },
   { to: '/orders', label: 'Orders', icon: History },
-  { to: '/refunds', label: 'Refunds', icon: RotateCcw },
 ];
 
 const financeLinks = [

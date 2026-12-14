@@ -73,29 +73,30 @@ export function SiteAnnouncementBanner() {
     return null;
   }
 
+  // Solid, crisp backgrounds with NO backdrop-blur to eliminate iPhone iOS Safari blur glitches
   const getTheme = () => {
     switch (data.type) {
       case "destructive":
         return {
-          banner: "bg-rose-500/15 dark:bg-rose-950/40 text-rose-950 dark:text-rose-200 border-b border-rose-500/30 backdrop-blur-xs",
-          badge: "bg-rose-500 text-white font-bold",
-          action: "text-rose-700 dark:text-rose-300",
-          icon: <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600 dark:text-rose-400" />,
+          banner: "bg-[#991B1B] text-white border-b border-rose-950/40 transform-gpu [transform:translateZ(0)] antialiased",
+          badge: "bg-rose-950 text-white font-bold",
+          action: "text-rose-200",
+          icon: <AlertCircle className="w-3.5 h-3.5 shrink-0 text-white" />,
         };
       case "info":
         return {
-          banner: "bg-sky-500/15 dark:bg-sky-950/40 text-sky-950 dark:text-sky-200 border-b border-sky-500/30 backdrop-blur-xs",
-          badge: "bg-sky-600 text-white font-bold",
-          action: "text-sky-700 dark:text-sky-300",
-          icon: <Info className="w-3.5 h-3.5 shrink-0 text-sky-600 dark:text-sky-400" />,
+          banner: "bg-[#0369A1] text-white border-b border-sky-950/40 transform-gpu [transform:translateZ(0)] antialiased",
+          badge: "bg-sky-950 text-white font-bold",
+          action: "text-sky-200",
+          icon: <Info className="w-3.5 h-3.5 shrink-0 text-white" />,
         };
       case "warning":
       default:
         return {
-          banner: "bg-amber-500/15 dark:bg-amber-950/40 text-amber-950 dark:text-amber-200 border-b border-amber-500/30 backdrop-blur-xs",
-          badge: "bg-amber-500 text-amber-950 font-bold",
-          action: "text-amber-800 dark:text-amber-300",
-          icon: <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />,
+          banner: "bg-[#D97706] text-white border-b border-amber-950/40 transform-gpu [transform:translateZ(0)] antialiased",
+          badge: "bg-amber-950 text-amber-100 font-bold",
+          action: "text-amber-100",
+          icon: <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-white" />,
         };
     }
   };
@@ -105,7 +106,7 @@ export function SiteAnnouncementBanner() {
   return (
     <>
       <div
-        className={"relative z-30 flex items-center h-9 sm:h-10 px-3 text-xs select-none transition-all duration-200 shadow-2xs " + theme.banner}
+        className={"relative z-30 flex items-center h-9 sm:h-10 px-3 text-xs select-none transition-all duration-200 shadow-sm " + theme.banner}
         title="Tap or click to read full announcement"
       >
         <div className="flex items-center justify-between gap-2.5 w-full">
@@ -120,7 +121,7 @@ export function SiteAnnouncementBanner() {
             </span>
           </div>
 
-          {/* Scrolling Marquee on BOTH PC and Phone: Starts immediately at 0%, seamless loop, never empty */}
+          {/* Scrolling Marquee on BOTH PC and Phone */}
           <div 
             onClick={() => setIsDialogOpen(true)}
             className="flex-1 overflow-hidden relative whitespace-nowrap cursor-pointer"
@@ -146,7 +147,7 @@ export function SiteAnnouncementBanner() {
           {/* Right helper text on PC */}
           <div 
             onClick={() => setIsDialogOpen(true)}
-            className="hidden sm:block text-[10px] uppercase font-semibold opacity-70 shrink-0 cursor-pointer pl-2 hover:opacity-100"
+            className="hidden sm:block text-[10px] uppercase font-semibold opacity-85 shrink-0 cursor-pointer pl-2 hover:opacity-100"
           >
             Tap for details
           </div>
@@ -158,7 +159,7 @@ export function SiteAnnouncementBanner() {
               e.stopPropagation();
               setDismissed(true);
             }}
-            className="shrink-0 p-1 -mr-1 rounded-md opacity-60 hover:opacity-100 transition-opacity"
+            className="shrink-0 p-1 -mr-1 rounded-md opacity-75 hover:opacity-100 transition-opacity"
             aria-label="Dismiss banner"
             title="Dismiss notice"
           >
