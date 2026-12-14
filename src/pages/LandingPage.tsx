@@ -55,43 +55,8 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-primary/20">
-      {/* Top micro-bar */}
-      <header className="w-full border-b border-border/40 bg-background/80 backdrop-blur-md sticky top-0 z-30">
-        <div className="container mx-auto px-4 h-14 max-w-md sm:max-w-3xl flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2">
-            <span className="font-display font-extrabold text-lg sm:text-xl tracking-tight text-foreground">
-              DATA<span className="text-primary">360</span>
-            </span>
-          </Link>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={toggleTheme}
-              aria-label="Toggle theme"
-              className="w-8 h-8 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-            >
-              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-
-            {user ? (
-              <Link to={user.role === 'admin' ? '/admin' : '/dashboard'}>
-                <Button size="sm" className="h-8 px-3 text-xs font-semibold rounded-lg">
-                  Dashboard <ArrowRight className="w-3.5 h-3.5 ml-1" />
-                </Button>
-              </Link>
-            ) : (
-              <Link to="/login">
-                <Button variant="ghost" size="sm" className="h-8 px-3 text-xs font-medium">
-                  Sign In
-                </Button>
-              </Link>
-            )}
-          </div>
-        </div>
-      </header>
-
       {/* Hero Section */}
-      <section className="pt-6 sm:pt-10 pb-3 sm:pb-4 text-center px-4">
+      <section className="pt-8 sm:pt-12 pb-3 sm:pb-4 text-center px-4">
         <motion.div
           initial="hidden"
           animate="visible"
@@ -114,24 +79,32 @@ export default function LandingPage() {
           </p>
 
           {/* Action buttons */}
-          {!user && (
-            <div className="mt-4 flex items-center justify-center gap-2.5">
-              <Link to={registerLink}>
+          <div className="mt-4 flex items-center justify-center gap-2.5">
+            {user ? (
+              <Link to={user.role === 'admin' ? '/admin' : '/dashboard'}>
                 <Button size="sm" className="h-9 px-4 text-xs font-semibold rounded-xl shadow-sm">
-                  Create Account <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                  Go to Dashboard <ArrowRight className="w-3.5 h-3.5 ml-1" />
                 </Button>
               </Link>
-              <Link to="/login">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-9 px-4 text-xs font-semibold rounded-xl border-border bg-card hover:bg-muted"
-                >
-                  Sign In
-                </Button>
-              </Link>
-            </div>
-          )}
+            ) : (
+              <>
+                <Link to={registerLink}>
+                  <Button size="sm" className="h-9 px-4 text-xs font-semibold rounded-xl shadow-sm">
+                    Create Account <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                  </Button>
+                </Link>
+                <Link to="/login">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 px-4 text-xs font-semibold rounded-xl border-border bg-card hover:bg-muted"
+                  >
+                    Sign In
+                  </Button>
+                </Link>
+              </>
+            )}
+          </div>
 
           {/* Single-strip trust badges */}
           <motion.ul
@@ -158,7 +131,7 @@ export default function LandingPage() {
       <GuestNetworkPicker affiliateCode={affiliateCode} />
 
       {/* Footer / Clean WhatsApp Contact */}
-      <footer className="mt-8 pb-20 pt-2">
+      <footer className="mt-8 pb-16 pt-2">
         <div className="container mx-auto px-4 max-w-md sm:max-w-3xl">
           <div className="flex items-center gap-3 mb-3">
             <span className="h-px flex-1 bg-border" />
@@ -199,9 +172,19 @@ export default function LandingPage() {
             </Button>
           </div>
 
-          <p className="text-[11px] text-muted-foreground text-center mt-5">
-            © {new Date().getFullYear()} DATA360. All rights reserved.
-          </p>
+          {/* Footer copyright and theme toggle */}
+          <div className="flex items-center justify-center gap-3 mt-5 text-[11px] text-muted-foreground">
+            <span>© {new Date().getFullYear()} DATA360. All rights reserved.</span>
+            <span>·</span>
+            <button
+              onClick={toggleTheme}
+              aria-label="Toggle theme"
+              className="inline-flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer"
+            >
+              {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+            </button>
+          </div>
         </div>
       </footer>
 
