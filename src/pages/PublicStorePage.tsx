@@ -1,4 +1,4 @@
-import { MtnVerifyBadge } from '@/components/MtnVerifyBadge';
+﻿import { MtnVerifyBadge } from '@/components/MtnVerifyBadge';
 import { getNetworkTile, getNetworkAccent } from '@/lib/network-colors';
 import { BundleTile } from '@/components/BundleTile';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -264,7 +264,7 @@ export default function PublicStorePage() {
         ]);
         if (avail.blocked) {
           toast({
-            title: 'Payment blocked — active order exists',
+            title: 'Payment blocked â€” active order exists',
             description: formatBlockedMessage(avail.blocked_items),
             variant: 'warning',
           });
@@ -277,7 +277,7 @@ export default function PublicStorePage() {
 
     // Authoritative network availability re-check for data orders: don't open
     // Paystack if the network has been toggled OFF since the page loaded.
-    // Read from `available_networks` view — `network_api_configs` is admin-only via RLS.
+    // Read from `available_networks` view â€” `network_api_configs` is admin-only via RLS.
     if (selected.kind === 'data' && selected.network) {
       try {
         const { data: netCfg } = await supabase
@@ -315,7 +315,7 @@ export default function PublicStorePage() {
     }).then(() => {}, () => {});
     const effectiveEmail = buildBuyerEmail(recipientPhone);
 
-    // Pre-create payment_attempt BEFORE opening Paystack — guarantees every
+    // Pre-create payment_attempt BEFORE opening Paystack â€” guarantees every
     // successful Store payment has a local record for blind-sweep recovery.
     try {
       await supabase.from('payment_attempts' as any).insert({
@@ -540,7 +540,7 @@ export default function PublicStorePage() {
     <div className="min-h-screen font-body bg-gradient-to-b from-indigo-50 via-background to-pink-50 dark:from-indigo-950/30 dark:via-background dark:to-pink-950/20 text-foreground">
       {store.banner_url && <div className="w-full h-40 sm:h-56 bg-cover bg-center" style={{ backgroundImage: `url(${store.banner_url})` }} />}
 
-      {/* Hero — big store name + description, like landing */}
+      {/* Hero â€” big store name + description, like landing */}
       <section className="px-4 pt-8 pb-4 sm:pt-12 relative overflow-hidden">
         <div className="absolute -top-16 -left-10 w-56 h-56 rounded-full bg-yellow-300/30 blur-3xl pointer-events-none" />
         <div className="absolute -top-10 -right-12 w-64 h-64 rounded-full bg-fuchsia-400/25 blur-3xl pointer-events-none" />
@@ -659,7 +659,7 @@ export default function PublicStorePage() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-bold drop-shadow-sm">Result Checker</div>
-                        <div className="text-[11px] text-white/85">Buy BECE or WASSCE result checker here.</div>
+                        <div className="text-[11px] text-muted-foreground">Buy BECE or WASSCE result checker here.</div>
                       </div>
                       <span className="text-[11px] font-bold bg-white/25 px-2.5 py-1 rounded-full shrink-0">
                         Buy Now
@@ -675,7 +675,7 @@ export default function PublicStorePage() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-bold drop-shadow-sm">MTN AFA Registration</div>
-                        <div className="text-[11px] text-white/85">Register na kasa saaaa!</div>
+                        <div className="text-[11px] text-muted-foreground">Register na kasa saaaa!</div>
                       </div>
                       <span className="text-[11px] font-bold bg-white/25 px-2.5 py-1 rounded-full shrink-0">
                         Register Now
@@ -689,7 +689,7 @@ export default function PublicStorePage() {
         </div>
       </section>
 
-      {/* Package picker dialog — opens when a network/checker entry is tapped */}
+      {/* Package picker dialog â€” opens when a network/checker entry is tapped */}
       <Dialog open={!!picker} onOpenChange={o => !o && setPicker(null)}>
         <DialogContent className="sm:max-w-md p-0 overflow-hidden">
           {picker && (
@@ -743,18 +743,18 @@ export default function PublicStorePage() {
                                 : <img src={NETWORK_LOGOS[picker!]} alt="" className="w-7 h-7 rounded-md object-cover" />}
                             </div>
                             <div className="flex-1 min-w-0">
-                              <div className={`text-sm font-semibold truncate ${picker === 'checker' ? 'text-foreground' : 'text-white'}`}>
+                              <div className={`text-sm font-semibold truncate text-foreground`}>
                                 {picker === 'checker' ? p.name : fmtSize(p.size || '')}
                               </div>
-                              <div className={`text-[11px] truncate ${picker === 'checker' ? 'text-muted-foreground' : 'text-white/85'}`}>
+                              <div className={`text-[11px] truncate ${picker === 'checker' ? 'text-muted-foreground' : 'text-muted-foreground'}`}>
                                 {picker === 'checker'
-                                  ? `${p.exam_type} · Instant delivery`
+                                  ? `${p.exam_type} Â· Instant delivery`
                                   : (picker === 'MTN' ? 'Expires in 90 days' : 'Never expires')}
                               </div>
                             </div>
                             <div className="text-right shrink-0">
-                              <div className={`text-base font-extrabold tracking-tight ${picker === 'checker' ? 'text-foreground' : 'text-white'}`}>{formatGHS(p.selling_price)}</div>
-                              <div className={`text-[10px] font-semibold uppercase tracking-wider ${picker === 'checker' ? 'text-primary' : 'text-white/90'}`}>Buy</div>
+                              <div className={`text-base font-extrabold tracking-tight text-foreground`}>{formatGHS(p.selling_price)}</div>
+                              <div className={`text-[10px] font-semibold uppercase tracking-wider ${picker === 'checker' ? 'text-primary' : 'text-muted-foreground'}`}>Buy</div>
                             </div>
                           </button>
                         </li>
@@ -799,7 +799,7 @@ export default function PublicStorePage() {
         </div>
       </section>
 
-      {/* Contact Us — landing-style */}
+      {/* Contact Us â€” landing-style */}
       {hasAnyContact && (
         <footer className="border-t border-border mt-10 py-6">
           <div className="container mx-auto px-4 max-w-md">
@@ -818,7 +818,7 @@ export default function PublicStorePage() {
                       <div className="flex-1 min-w-0 text-left">
                         <div className="flex items-baseline gap-2 flex-wrap">
                           <span className="text-[13px] font-semibold text-foreground leading-tight">WhatsApp</span>
-                          <span className="text-[11px] text-muted-foreground leading-tight">· Chat with us</span>
+                          <span className="text-[11px] text-muted-foreground leading-tight">Â· Chat with us</span>
                         </div>
                         <div className="text-[12px] text-foreground/80 truncate leading-tight mt-0.5">{store.contact_whatsapp}</div>
                       </div>
@@ -837,7 +837,7 @@ export default function PublicStorePage() {
                       <div className="flex-1 min-w-0 text-left">
                         <div className="flex items-baseline gap-2 flex-wrap">
                           <span className="text-[13px] font-semibold text-foreground leading-tight">Group / Channel</span>
-                          <span className="text-[11px] text-muted-foreground leading-tight">· Join updates</span>
+                          <span className="text-[11px] text-muted-foreground leading-tight">Â· Join updates</span>
                         </div>
                         <div className="text-[12px] text-foreground/80 truncate leading-tight mt-0.5">{store.contact_group_link}</div>
                       </div>
@@ -854,7 +854,7 @@ export default function PublicStorePage() {
                       <div className="flex-1 min-w-0 text-left">
                         <div className="flex items-baseline gap-2 flex-wrap">
                           <span className="text-[13px] font-semibold text-foreground leading-tight">Email</span>
-                          <span className="text-[11px] text-muted-foreground leading-tight">· Send a message</span>
+                          <span className="text-[11px] text-muted-foreground leading-tight">Â· Send a message</span>
                         </div>
                         <div className="text-[12px] text-foreground/80 truncate leading-tight mt-0.5">{store.contact_email}</div>
                       </div>
@@ -938,7 +938,7 @@ export default function PublicStorePage() {
           ) : afaSubmitting ? (
             <div className="flex flex-col items-center justify-center py-10 space-y-3">
               <Loader2 className="w-6 h-6 text-primary animate-spin" />
-              <p className="text-sm text-muted-foreground">Processing your registration…</p>
+              <p className="text-sm text-muted-foreground">Processing your registrationâ€¦</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -1007,7 +1007,7 @@ export default function PublicStorePage() {
         </DialogContent>
       </Dialog>
 
-      {/* Success dialog — shows reference + tracking after Paystack payment */}
+      {/* Success dialog â€” shows reference + tracking after Paystack payment */}
       <Dialog open={!!successInfo} onOpenChange={o => !o && setSuccessInfo(null)}>
         <DialogContent className="sm:max-w-md p-0 overflow-hidden">
           {successInfo && (() => {
@@ -1098,7 +1098,7 @@ export default function PublicStorePage() {
 
                 {trackingUrl && (
                   <div className="space-y-2">
-                    <p className="text-xs font-medium text-foreground">📍 Save your tracking link</p>
+                    <p className="text-xs font-medium text-foreground">ðŸ“ Save your tracking link</p>
                     <div className="flex items-center gap-2">
                       <code className="flex-1 text-xs bg-muted/50 rounded-lg px-3 py-2 text-foreground font-mono truncate border border-border/50">
                         {trackingUrl}
@@ -1136,3 +1136,4 @@ export default function PublicStorePage() {
     </div>
   );
 }
+
