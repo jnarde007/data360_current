@@ -5,63 +5,58 @@ interface Props {
   size: string;
   price: string;
   active: boolean;
-  isAvailable?: boolean;
   onClick: () => void;
 }
 
-export function BundleTile({
-  network,
-  size,
-  price,
-  active,
-  isAvailable = true,
-  onClick,
-}: Props) {
-  const isMTN = network === 'MTN';
-  const isTelecel = network === 'Telecel';
+type NetworkKey = 'MTN' | 'Telecel' | 'AirtelTigo';
 
-  // 1. OUT OF STOCK STATE — Defined card boundary, soft surface, distinct presence
-  if (!isAvailable) {
-    return (
-      <div
-        role="button"
-        aria-disabled="true"
-        className="relative overflow-hidden flex flex-col items-center justify-center gap-1 min-h-[88px] rounded-2xl p-3 bg-slate-100/90 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 shadow-xs cursor-not-allowed select-none text-center"
-      >
-        <span className="text-sm font-bold text-slate-700 dark:text-slate-300 leading-none">{size}</span>
-        <span className="text-xs font-semibold text-slate-400 line-through leading-none mt-0.5">{price}</span>
-        <span className="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-900/60">
-          Out of stock
-        </span>
-      </div>
-    );
+function resolveNetwork(net: string): NetworkKey {
+  const upper = (net || '').toUpperCase();
+  if (upper.includes('TEL')) return 'Telecel';
+  if (upper.includes('AIR') || upper === 'AT' || upper === 'ATL') return 'AirtelTigo';
+  return 'MTN';
+}
+
+const TILE_STYLES: Record<
+  NetworkKey,
+  {
+    bgGradient: string;
+    borderInactive: string;
+    borderActive: string;
+    badgeActive: string;
+    badgeInactive: string;
+    priceText: string;
   }
+> = {
+  MTN: {
+    bgGradient: 'from-amber-500/[0.08] to-card',
+    borderInactive: 'border-amber-500/25 hover:border-amber-500/50 hover:shadow-2xs',
+    borderActive: 'border-amber-500 ring-2 ring-amber-500/40 shadow-[0_4px_14px_-2px_rgba(245,158,11,0.3)]',
+    badgeActive: 'bg-amber-500 text-amber-950 font-bold',
+    badgeInactive: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/25',
+    priceText: 'text-amber-700 dark:text-amber-400',
+  },
+  Telecel: {
+    bgGradient: 'from-red-500/[0.07] to-card',
+    borderInactive: 'border-red-500/25 hover:border-red-500/50 hover:shadow-2xs',
+    borderActive: 'border-red-600 ring-2 ring-red-500/40 shadow-[0_4px_14px_-2px_rgba(225,29,72,0.3)]',
+    badgeActive: 'bg-red-600 text-white font-bold',
+    badgeInactive: 'bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/25',
+    priceText: 'text-red-600 dark:text-red-400',
+  },
+  AirtelTigo: {
+    bgGradient: 'from-blue-500/[0.07] to-card',
+    borderInactive: 'border-blue-500/25 hover:border-blue-500/50 hover:shadow-2xs',
+    borderActive: 'border-blue-600 ring-2 ring-blue-500/40 shadow-[0_4px_14px_-2px_rgba(37,99,235,0.3)]',
+    badgeActive: 'bg-blue-600 text-white font-bold',
+    badgeInactive: 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/25',
+    priceText: 'text-blue-600 dark:text-blue-400',
+  },
+};
 
-  // 2. LUXURY BRAND GRADIENTS & HIGH CONTRAST (Style 1)
-  const theme = isMTN
-    ? {
-        cardBg: 'bg-gradient-to-b from-[#FBBF24] via-[#F59E0B] to-[#D97706] border-amber-300/40 shadow-[0_4px_16px_-4px_rgba(217,119,6,0.35)]',
-        sizeText: 'text-slate-950 font-black',
-        priceText: 'text-slate-950/85 font-extrabold',
-        checkBg: 'bg-slate-950 text-amber-400',
-        activeRing: 'ring-3 ring-offset-2 ring-slate-950 ring-offset-background scale-[1.03]',
-      }
-    : isTelecel
-    ? {
-        cardBg: 'bg-gradient-to-b from-rose-500 via-red-600 to-rose-700 border-red-400/30 shadow-[0_4px_16px_-4px_rgba(225,29,72,0.35)]',
-        sizeText: 'text-white font-black',
-        priceText: 'text-rose-100 font-extrabold',
-        checkBg: 'bg-white text-red-600',
-        activeRing: 'ring-3 ring-offset-2 ring-red-600 ring-offset-background scale-[1.03]',
-      }
-    : {
-        // AirtelTigo: Rich Royal Sapphire & Cobalt Blue
-        cardBg: 'bg-gradient-to-b from-[#2563EB] via-[#1D4ED8] to-[#1E3A8A] border-blue-400/30 shadow-[0_4px_16px_-4px_rgba(29,78,216,0.35)]',
-        sizeText: 'text-white font-black',
-        priceText: 'text-blue-100 font-extrabold',
-        checkBg: 'bg-white text-blue-600',
-        activeRing: 'ring-3 ring-offset-2 ring-blue-600 ring-offset-background scale-[1.03]',
-      };
+export function BundleTile({ network, size, price, active, onClick }: Props) {
+  const netKey = resolveNetwork(network);
+  const theme = TILE_STYLES[netKey];
 
   return (
     <button
@@ -69,31 +64,35 @@ export function BundleTile({
       role="radio"
       aria-checked={active}
       onClick={onClick}
-      className={`relative overflow-hidden flex flex-col items-center justify-center gap-1 min-h-[88px] rounded-2xl p-3 transition-all duration-150 cursor-pointer select-none border active:scale-[0.98] ${theme.cardBg} ${
+      className={`relative group overflow-hidden flex flex-col justify-between rounded-2xl p-2.5 sm:p-3 transition-all duration-150 active:scale-[0.98] text-left border bg-gradient-to-b ${theme.bgGradient} ${
         active
-          ? `${theme.activeRing} shadow-lg z-10`
-          : 'opacity-95 hover:opacity-100 hover:-translate-y-0.5 hover:shadow-md'
+          ? `${theme.borderActive} scale-[1.02]`
+          : `${theme.borderInactive} hover:-translate-y-0.5`
       }`}
     >
-      {/* Subtle glossy card highlight in top corner */}
-      <span className="pointer-events-none absolute -top-10 -right-10 w-24 h-24 rounded-full bg-white/15 blur-[2px]" />
-
-      {/* Selected Checkmark Badge */}
-      {active && (
-        <span className={`absolute top-1.5 right-1.5 w-4 h-4 rounded-full flex items-center justify-center shadow-sm ${theme.checkBg}`}>
-          <Check className="w-3 h-3 stroke-[3]" />
+      {/* Top row: size + check or subtle badge */}
+      <div className="flex items-center justify-between gap-1 w-full">
+        <span className="text-sm sm:text-base font-display font-extrabold text-foreground tracking-tight leading-tight">
+          {size}
         </span>
-      )}
+        {active ? (
+          <span className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 shadow-2xs ${theme.badgeActive}`}>
+            <Check className="w-2.5 h-2.5" strokeWidth={3} />
+          </span>
+        ) : (
+          <span className={`text-[8px] font-semibold uppercase tracking-wider px-1 py-0.5 rounded-full border shrink-0 leading-none ${theme.badgeInactive}`}>
+            No Exp
+          </span>
+        )}
+      </div>
 
-      {/* Bundle Size */}
-      <span className={`text-base sm:text-lg tracking-tight leading-none drop-shadow-xs ${theme.sizeText}`}>
-        {size}
-      </span>
-
-      {/* Bundle Price */}
-      <span className={`text-xs sm:text-[13px] tracking-tight leading-none mt-0.5 ${theme.priceText}`}>
-        {price}
-      </span>
+      {/* Bottom row: price */}
+      <div className="mt-2 pt-1.5 border-t border-border/40 flex items-center justify-between gap-1 w-full">
+        <span className="text-[9px] text-muted-foreground font-medium">Price</span>
+        <span className={`text-xs sm:text-sm font-bold tracking-tight ${theme.priceText}`}>
+          {price}
+        </span>
+      </div>
     </button>
   );
 }

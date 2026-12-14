@@ -22,7 +22,8 @@ const mainLinks = [
   { to: '/buy-data', label: 'Buy Data', icon: ShoppingCart },
   { to: '/checker', label: 'Results Checker', icon: FileSearch },
   { to: '/afa', label: 'MTN AFA Registration', icon: UserPlus },
-  { to: '/orders', label: 'Orders & Refunds', icon: History },
+  { to: '/orders', label: 'Orders', icon: History },
+  { to: '/refunds', label: 'Refunds', icon: RotateCcw },
 ];
 
 const financeLinks = [
@@ -32,9 +33,9 @@ const financeLinks = [
   { to: '/my-store', label: 'My Store', icon: Store },
 ];
 
-
 const settingsLinks = [
-  { to: '/support', label: 'Live Support', icon: LifeBuoy },
+  { to: '/developer-api', label: 'Developer API', icon: KeyRound },
+  { to: '/support', label: 'Support', icon: LifeBuoy },
   { to: '/account', label: 'Account', icon: Settings },
 ];
 
@@ -47,21 +48,11 @@ function NavSection({ label, links, pathname, onNavigate, collapsed }: { label: 
       {collapsed && <div className="pt-2" />}
       {links.map(link => {
         const isActive = pathname === link.to;
-        const isSupport = link.to === '/support';
-
-        const handleClick = (e: React.MouseEvent) => {
-          if (isSupport) {
-            e.preventDefault();
-            window.dispatchEvent(new CustomEvent('open-support-chat'));
-          }
-          onNavigate();
-        };
-
         const content = (
           <Link
             key={link.to}
             to={link.to}
-            onClick={handleClick}
+            onClick={onNavigate}
             className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'} ${collapsed ? 'px-0 mx-auto w-10 h-10' : 'px-3'} py-2.5 rounded-xl text-[13px] font-medium transition-all duration-200 group relative ${
               isActive
                 ? 'bg-primary/[0.08] text-primary shadow-sm dark:bg-primary/15'
@@ -98,7 +89,6 @@ export function CustomerLayout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
-  const isSupportChatActive = location.pathname === "/support" && new URLSearchParams(location.search).has("chat");
   const navigate = useNavigate();
 
   const handleRefresh = useCallback(async () => {
@@ -152,32 +142,65 @@ export function CustomerLayout({ children }: { children: React.ReactNode }) {
         >
           {/* Header */}
           <div className="flex flex-col">
-            <div className={`${collapsed && !sidebarOpen ? 'px-2.5 justify-center' : 'px-5'} pt-6 pb-3 flex items-center`}>
-              <Link to="/dashboard" className="flex items-center gap-3" onClick={closeSidebar}>
-                <div className="w-9 h-9 rounded-xl overflow-hidden shadow-sm ring-1 ring-border/30 shrink-0">
+            <div className={`${collapsed && !sidebarOpen ? 'px-2.5 justify-center' : 'px-4'} pt-5 pb-3 flex items-center gap-2`}>
+              <Link to="/dashboard" className="flex items-center gap-2.5 min-w-0" onClick={closeSidebar}>
+                <div className="w-9 h-9 rounded-xl overflow-hidden shadow-2xs ring-1 ring-border/40 shrink-0">
                   <img src={logo} alt="DATA360" className="w-full h-full object-cover" />
                 </div>
                 {(sidebarOpen || !collapsed) && (
-                  <div>
+                  <div className="truncate">
                     <span className="font-display font-bold text-base text-foreground tracking-tight block leading-tight">DATA360</span>
-                    <span className="text-[10px] text-muted-foreground/50 font-medium tracking-wider uppercase">Dashboard</span>
+                    <span className="text-[10px] text-muted-foreground/60 font-medium tracking-wider uppercase">Dashboard</span>
                   </div>
                 )}
               </Link>
-              {/* Close â€“ mobile */}
-              <Button variant="ghost" size="icon" className="lg:hidden h-8 w-8 shrink-0 ml-auto" onClick={closeSidebar}>
-                <X className="w-4 h-4" />
-              </Button>
-            </div>
-            {/* Collapse toggle â€“ desktop, separate row */}
-            <div className={`hidden lg:flex ${collapsed ? 'justify-center px-2.5' : 'justify-end px-5'} pb-4`}>
+
+              {/* Desktop collapse button (expanded mode) */}
+              {(sidebarOpen || !collapsed) && (
+                <Tooltip delayDuration={150}>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={() => setCollapsed(!collapsed)}
+                      aria-label="Collapse sidebar"
+                      className="hidden lg:flex items-center justify-center w-8 h-8 rounded-xl border border-border/60 bg-card/60 text-muted-foreground hover:text-foreground hover:bg-muted ml-auto transition-all duration-150 shadow-2xs active:scale-95"
+                    >
+                      <PanelLeftClose className="w-4 h-4" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Collapse sidebar</TooltipContent>
+                </Tooltip>
+              )}
+
+              {/* Close – mobile */}
               <button
-                onClick={() => setCollapsed(!collapsed)}
-                className="flex items-center justify-center w-7 h-7 rounded-lg bg-muted/60 text-muted-foreground hover:text-foreground hover:bg-muted transition-all duration-200"
+                type="button"
+                onClick={closeSidebar}
+                aria-label="Close navigation"
+                className="lg:hidden h-8 w-8 rounded-xl border border-border/60 bg-card/60 text-muted-foreground hover:text-foreground hover:bg-muted flex items-center justify-center ml-auto transition-all duration-150 shadow-2xs active:scale-95"
               >
-                {collapsed ? <PanelLeft className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
+                <X className="w-4 h-4" />
               </button>
             </div>
+
+            {/* Desktop collapse button (collapsed mode) */}
+            {collapsed && !sidebarOpen && (
+              <div className="hidden lg:flex justify-center pb-2">
+                <Tooltip delayDuration={150}>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={() => setCollapsed(!collapsed)}
+                      aria-label="Expand sidebar"
+                      className="flex items-center justify-center w-8 h-8 rounded-xl border border-border/60 bg-card/60 text-muted-foreground hover:text-foreground hover:bg-muted transition-all duration-150 shadow-2xs active:scale-95"
+                    >
+                      <PanelLeft className="w-4 h-4" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Expand sidebar</TooltipContent>
+                </Tooltip>
+              </div>
+            )}
           </div>
 
           {/* Divider */}
@@ -261,22 +284,34 @@ export function CustomerLayout({ children }: { children: React.ReactNode }) {
           <header className="hidden lg:flex sticky top-0 z-30 premium-topbar border-b border-border/40 px-6 py-2.5 items-center justify-end gap-2" style={{ boxShadow: 'var(--shadow-sm)' }}>
             <NotificationCenter targetType="customer" />
           </header>
+
           {/* Mobile header */}
-          <header className="lg:hidden sticky top-0 z-30 premium-topbar border-b border-border/40 px-4 py-3 flex items-center justify-between" style={{ boxShadow: 'var(--shadow-sm)' }}>
-            <Button variant="ghost" size="icon" onClick={() => setSidebarOpen(true)} className="h-9 w-9">
-              <Menu className="w-5 h-5" />
-            </Button>
+          <header className="lg:hidden sticky top-0 z-30 premium-topbar border-b border-border/40 px-4 py-2.5 flex items-center justify-between" style={{ boxShadow: 'var(--shadow-sm)' }}>
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open navigation menu"
+              className="h-9 w-9 rounded-xl border border-border/70 bg-card/80 text-foreground hover:bg-muted flex items-center justify-center transition-all duration-150 shadow-2xs active:scale-95"
+            >
+              <Menu className="w-4.5 h-4.5" strokeWidth={2} />
+            </button>
             <Link to="/dashboard" className="flex items-center gap-2">
-              <img src={logo} alt="DATA360" className="w-7 h-7 rounded-lg object-cover" />
-              <span className="font-display font-bold text-foreground">DATA360</span>
+              <img src={logo} alt="DATA360" className="w-7 h-7 rounded-lg object-cover shadow-2xs" />
+              <span className="font-display font-bold text-base text-foreground tracking-tight">DATA360</span>
             </Link>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
               <NotificationCenter targetType="customer" />
-              <Button variant="ghost" size="icon" onClick={toggleTheme} className="h-9 w-9">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label="Toggle dark/light mode"
+                className="h-9 w-9 rounded-xl border border-border/70 bg-card/80 text-muted-foreground hover:text-foreground hover:bg-muted flex items-center justify-center transition-all duration-150 shadow-2xs active:scale-95"
+              >
                 {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </Button>
+              </button>
             </div>
           </header>
+
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -290,14 +325,14 @@ export function CustomerLayout({ children }: { children: React.ReactNode }) {
           {/* Mobile bottom navigation */}
           <nav
             aria-label="Quick navigation"
-            className={"lg:hidden fixed bottom-0 inset-x-0 z-40 premium-topbar border-t border-border/40 px-2 pt-1.5 " + (isSupportChatActive ? "hidden" : "")}
+            className="lg:hidden fixed bottom-0 inset-x-0 z-40 premium-topbar border-t border-border/40 px-2 pt-1.5"
             style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))', boxShadow: 'var(--shadow-sm)' }}
           >
             <div className="grid grid-cols-5 max-w-md mx-auto">
               {[
                 { to: '/dashboard', label: 'Home', icon: LayoutDashboard },
                 { to: '/buy-data', label: 'Buy Data', icon: ShoppingCart },
-                { to: '/orders', label: 'Orders & Refunds', icon: History },
+                { to: '/orders', label: 'Orders', icon: History },
                 { to: '/wallet', label: 'Wallet', icon: Wallet },
               ].map(item => {
                 const active = location.pathname === item.to;
@@ -314,10 +349,13 @@ export function CustomerLayout({ children }: { children: React.ReactNode }) {
                 );
               })}
               <button
+                type="button"
                 onClick={() => setSidebarOpen(true)}
-                className="flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-[10px] font-medium text-muted-foreground hover:text-foreground"
+                className="flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-[10px] font-medium text-muted-foreground hover:text-foreground active:scale-95 transition-all"
               >
-                <Menu className="w-5 h-5" strokeWidth={1.8} />
+                <div className="w-5 h-5 flex items-center justify-center">
+                  <Menu className="w-4.5 h-4.5" strokeWidth={2} />
+                </div>
                 More
               </button>
             </div>
