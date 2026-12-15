@@ -94,13 +94,13 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
   useEffect(() => {
     supabase
       .from('public_price_items' as any)
-      .select('size, price, network, product')
+      .select('size, price, network, product, is_available')
       .eq('product', 'Data')
       .then(({ data }) => {
         if (data) {
           setPrices(
             (data as any[])
-              .filter((d) => d.size && d.price != null && d.network)
+              .filter((d) => d.size && d.price != null && d.network && d.is_available !== false)
               .map((d) => ({
                 size: String(d.size),
                 price: Number(d.price),
@@ -347,3 +347,4 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
     </section>
   );
 }
+

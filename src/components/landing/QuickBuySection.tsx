@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+﻿import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { formatGHS } from '@/lib/utils';
@@ -58,11 +58,11 @@ export default function QuickBuySection({ affiliateCode }: { affiliateCode: stri
 
   useEffect(() => {
     supabase
-      .from('public_price_items')
-      .select('size, price, network')
+      .from('public_price_items' as any)
+      .select('size, price, network, is_available')
       .then(({ data }) => {
         if (data) {
-          setPrices(data.filter((d) => d.size && d.price != null && d.network) as PriceItem[]);
+          setPrices(((data as any[]) || []).filter((d) => d.size && d.price != null && d.network && d.is_available !== false) as PriceItem[]);
         }
         setLoading(false);
       });
@@ -205,3 +205,4 @@ export default function QuickBuySection({ affiliateCode }: { affiliateCode: stri
     </section>
   );
 }
+
