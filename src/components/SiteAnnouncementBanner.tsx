@@ -3,12 +3,13 @@ import { useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Check, AlertTriangle, AlertCircle, Info, X } from "lucide-react";
+import { CheckCircle2, AlertTriangle, AlertCircle, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface NoticeTheme {
   label: string;
   badge: string;
+  iconBg: string;
   button: string;
   Icon: React.ComponentType<{ className?: string }>;
 }
@@ -17,24 +18,28 @@ const THEMES: Record<string, NoticeTheme> = {
   active: {
     label: "SERVICE ACTIVE",
     badge: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20",
+    iconBg: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20",
     button: "!bg-emerald-600 hover:!bg-emerald-700 text-white !bg-none shadow-sm",
-    Icon: Check,
+    Icon: CheckCircle2,
   },
   info: {
     label: "ANNOUNCEMENT",
     badge: "bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-500/20",
+    iconBg: "bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20",
     button: "!bg-sky-600 hover:!bg-sky-700 text-white !bg-none shadow-sm",
     Icon: Info,
   },
   warning: {
     label: "ADVISORY",
     badge: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20",
+    iconBg: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20",
     button: "!bg-amber-600 hover:!bg-amber-700 text-white !bg-none shadow-sm",
     Icon: AlertTriangle,
   },
   urgent: {
     label: "MAINTENANCE",
     badge: "bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20",
+    iconBg: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20",
     button: "!bg-rose-600 hover:!bg-rose-700 text-white !bg-none shadow-sm",
     Icon: AlertCircle,
   },
@@ -159,7 +164,7 @@ export const SiteAnnouncementBanner: React.FC = () => {
       setNoticeType(rawType);
       setIsOpen(true);
     } catch {
-      // Silently fail without breaking the user flow
+      // Fail quietly
     }
   }, [location.pathname, isHiddenRoute]);
 
@@ -210,39 +215,35 @@ export const SiteAnnouncementBanner: React.FC = () => {
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) handleDismiss(); }}>
-      <DialogContent className="premium-card max-w-md p-6 gap-5 sm:rounded-2xl border-border/60 shadow-2xl [&>button]:hidden">
-        {/* Subtle, single circular close button */}
-        <button
-          type="button"
-          onClick={handleDismiss}
-          className="absolute right-4 top-4 h-8 w-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors focus:outline-none"
-          aria-label="Close"
-        >
-          <X className="h-4 w-4" />
-        </button>
-
-        {/* Header: Compact pill badge top-left, title beneath on its own line */}
-        <div className="flex flex-col items-start gap-2 pr-8">
-          <div className={cn("inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold tracking-wide uppercase", theme.badge)}>
-            <theme.Icon className="w-3.5 h-3.5" />
-            <span>{theme.label}</span>
+      <DialogContent className="premium-card max-w-md p-6 gap-5 sm:rounded-2xl border-border/60 shadow-2xl [&>button.absolute]:w-8 [&>button.absolute]:h-8 [&>button.absolute]:rounded-full [&>button.absolute]:border [&>button.absolute]:border-border/80 [&>button.absolute]:bg-muted/40 [&>button.absolute]:hover:bg-muted [&>button.absolute]:flex [&>button.absolute]:items-center [&>button.absolute]:justify-center [&>button.absolute]:opacity-90 [&>button.absolute]:hover:opacity-100 [&>button.absolute]:text-muted-foreground [&>button.absolute]:hover:text-foreground [&>button.absolute]:transition-colors [&>button.absolute]:top-4 [&>button.absolute]:right-4">
+        {/* Header: Left Icon Box + Right Stack (Pill Badge + Title) */}
+        <div className="flex items-start gap-3.5 pr-10">
+          <div className={cn("w-11 h-11 shrink-0 rounded-xl flex items-center justify-center", theme.iconBg)}>
+            <theme.Icon className="w-5 h-5" />
           </div>
-          <DialogTitle className="text-lg sm:text-xl font-display font-bold text-foreground break-words leading-snug text-left">
-            {displayTitle}
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            Service notice and system status
-          </DialogDescription>
+          <div className="flex-1 min-w-0 space-y-1 pt-0.5">
+            <div>
+              <span className={cn("inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide uppercase", theme.badge)}>
+                {theme.label}
+              </span>
+            </div>
+            <DialogTitle className="text-base sm:text-lg font-display font-bold text-foreground break-words leading-snug text-left">
+              {displayTitle}
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Service notice and system status
+            </DialogDescription>
+          </div>
         </div>
 
-        {/* Message Body Inset */}
+        {/* Message Body Inset Card */}
         <div className="rounded-xl bg-muted/40 border border-border/40 p-4 max-h-[45vh] overflow-y-auto">
           <p className="text-sm text-foreground/90 leading-relaxed whitespace-pre-wrap break-words text-left">
             {formattedMessage}
           </p>
         </div>
 
-        {/* Action Button: Full-width green button with solid fill */}
+        {/* Action Button: Full-width green button */}
         <Button
           type="button"
           onClick={handleDismiss}
