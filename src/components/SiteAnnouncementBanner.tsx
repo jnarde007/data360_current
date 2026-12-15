@@ -1,15 +1,14 @@
-﻿import React, { useState, useEffect, useRef, useCallback } from "react";
+﻿import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, AlertTriangle, AlertCircle, Info } from "lucide-react";
+import { CheckCircle2, Info, AlertTriangle, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface NoticeTheme {
   label: string;
   badge: string;
-  iconBg: string;
   button: string;
   Icon: React.ComponentType<{ className?: string }>;
 }
@@ -17,60 +16,48 @@ interface NoticeTheme {
 const THEMES: Record<string, NoticeTheme> = {
   active: {
     label: "SERVICE ACTIVE",
-    badge: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20",
-    iconBg: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20",
-    button: "!bg-emerald-600 hover:!bg-emerald-700 text-white !bg-none shadow-sm",
+    badge:
+      "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300",
+    button: "!bg-emerald-600 hover:!bg-emerald-700 text-white",
     Icon: CheckCircle2,
   },
   info: {
     label: "ANNOUNCEMENT",
-    badge: "bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-500/20",
-    iconBg: "bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20",
-    button: "!bg-sky-600 hover:!bg-sky-700 text-white !bg-none shadow-sm",
+    badge:
+      "border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800/60 dark:bg-sky-950/40 dark:text-sky-300",
+    button: "!bg-sky-600 hover:!bg-sky-700 text-white",
     Icon: Info,
   },
   warning: {
     label: "ADVISORY",
-    badge: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20",
-    iconBg: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20",
-    button: "!bg-amber-600 hover:!bg-amber-700 text-white !bg-none shadow-sm",
+    badge:
+      "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300",
+    button: "!bg-amber-600 hover:!bg-amber-700 text-white",
     Icon: AlertTriangle,
   },
   urgent: {
     label: "MAINTENANCE",
-    badge: "bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20",
-    iconBg: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20",
-    button: "!bg-rose-600 hover:!bg-rose-700 text-white !bg-none shadow-sm",
+    badge:
+      "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300",
+    button: "!bg-rose-600 hover:!bg-rose-700 text-white",
     Icon: AlertCircle,
   },
 };
 
-function getTheme(type: string): NoticeTheme {
-  const key = (type || "").toLowerCase().trim();
-  if (key === "urgent" || key === "destructive") return THEMES.urgent;
-  if (key === "warning") return THEMES.warning;
-  if (key === "info") return THEMES.info;
-  return THEMES.active;
-}
-
-function formatAnnouncementMessage(text: string): string {
-  if (!text) return "";
-  let formatted = text.replace(/([^\n])\s*•\s*/g, "$1\n• ");
-  formatted = formatted.replace(/^\s*•\s*/, "• ");
-  formatted = formatted.replace(/\n{3,}/g, "\n\n");
-  return formatted.trim();
-}
-
-function cleanHeadingTitle(raw: string): string {
-  if (!raw) return "Service Update";
-  let cleaned = raw.trim();
-  cleaned = cleaned.replace(/^(notice|announcement|service update)\s*[:\-–—]?\s*/i, "");
-  cleaned = cleaned.replace(/[:\-–—]+$/, "").trim();
-  return cleaned || "Service Update";
-}
+const HIDDEN_PATH_PREFIXES = [
+  "/admin",
+  "/support",
+  "/login",
+  "/signup",
+  "/auth",
+  "/reset-password",
+  "/verify-email",
+  "/checkout",
+  "/payment",
+];
 
 function computeNoticeHash(title: string, message: string, type: string): string {
-  const str = `${title || ""}|${message || ""}|${type || ""}`;
+  const str = `${title}:::${message}:::${type}`;
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
     hash = (hash << 5) - hash + str.charCodeAt(i);
@@ -79,48 +66,55 @@ function computeNoticeHash(title: string, message: string, type: string): string
   return Math.abs(hash).toString(36);
 }
 
-function isPwaStandalone(): boolean {
-  if (typeof window === "undefined") return false;
-  return (
-    window.matchMedia("(display-mode: standalone)").matches ||
-    (window.navigator as any).standalone === true ||
-    document.referrer.includes("android-app://")
-  );
+function formatMessageLines(raw: string): string {
+  return raw
+    .replace(/\s*•\s*/g, "\n• ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
-const isDismissedThisSession = false;
+function formatHeading(raw: string): string {
+  const cleaned = raw
+    .replace(/^notice\s*:\s*/i, "")
+    .replace(/^announcement\s*:\s*/i, "")
+    .trim();
+  return cleaned || "Service Update";
+}
 
 export const SiteAnnouncementBanner: React.FC = () => {
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
-  const [title, setTitle] = useState("");
-  const [message, setMessage] = useState("");
-  const [noticeType, setNoticeType] = useState("active");
-  const [activeHash, setActiveHash] = useState("");
+  const [notice, setNotice] = useState<{
+    enabled: boolean;
+    title: string;
+    message: string;
+    type: string;
+    versionHash: string;
+  } | null>(null);
 
-  const hasCheckedInitialRef = useRef(false);
-  const sessionDismissedRef = useRef(isDismissedThisSession);
+  const pathname = location.pathname.toLowerCase();
+  const isHiddenRoute = useMemo(
+    () => HIDDEN_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix)),
+    [pathname]
+  );
 
-  const isHiddenRoute = useCallback((pathname: string) => {
-    return (
-      pathname.startsWith("/admin") ||
-      pathname.startsWith("/support") ||
-      pathname === "/login" ||
-      pathname === "/signup" ||
-      pathname === "/auth" ||
-      pathname === "/reset-password" ||
-      pathname === "/verify-email" ||
-      pathname.includes("/checkout")
-    );
-  }, []);
-
-  const fetchAnnouncement = useCallback(async () => {
-    if (sessionDismissedRef.current) return;
-    if (isHiddenRoute(location.pathname)) {
+  const checkNoticeStatus = useCallback((activeNotice: {
+    enabled: boolean;
+    title: string;
+    message: string;
+    type: string;
+    versionHash: string;
+  }) => {
+    if (!activeNotice.enabled || !activeNotice.message) {
       setIsOpen(false);
       return;
     }
+    const storageKey = `data360_notice_dismissed_${activeNotice.versionHash}`;
+    const dismissed = sessionStorage.getItem(storageKey);
+    setIsOpen(!dismissed);
+  }, []);
 
+  const fetchSettings = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from("platform_settings")
@@ -134,120 +128,103 @@ export const SiteAnnouncementBanner: React.FC = () => {
 
       if (error || !data) return;
 
-      const settingsMap: Record<string, string> = {};
-      data.forEach((row: { key: string; value: string }) => {
-        settingsMap[row.key] = row.value;
-      });
+      const map = new Map<string, string>();
+      data.forEach((item) => map.set(item.key, item.value));
 
-      const enabled = settingsMap["announcement_enabled"] === "true";
-      const rawMsg = settingsMap["announcement_message"] || "";
-      const rawTitle = settingsMap["announcement_title"] || "";
-      const rawType = settingsMap["announcement_type"] || "active";
+      const enabled = map.get("announcement_enabled") === "true";
+      const title = (map.get("announcement_title") || "").trim();
+      const message = (map.get("announcement_message") || "").trim();
+      const type = (map.get("announcement_type") || "active").toLowerCase();
 
-      if (!enabled || !rawMsg.trim()) {
-        setIsOpen(false);
-        return;
-      }
+      const versionHash = computeNoticeHash(title, message, type);
+      const parsed = { enabled, title, message, type, versionHash };
 
-      const versionHash = computeNoticeHash(rawTitle, rawMsg, rawType);
-      setActiveHash(versionHash);
-
-      const sessionKey = `dismissed_notice_${versionHash}`;
-      if (sessionStorage.getItem(sessionKey) === "1") {
-        sessionDismissedRef.current = true;
-        setIsOpen(false);
-        return;
-      }
-
-      setTitle(rawTitle);
-      setMessage(rawMsg);
-      setNoticeType(rawType);
-      setIsOpen(true);
+      setNotice(parsed);
+      checkNoticeStatus(parsed);
     } catch {
-      // Fail quietly
+      // Fail closed silently
     }
-  }, [location.pathname, isHiddenRoute]);
+  }, [checkNoticeStatus]);
 
   useEffect(() => {
-    if (!hasCheckedInitialRef.current) {
-      hasCheckedInitialRef.current = true;
-      fetchAnnouncement();
-    }
-  }, [fetchAnnouncement]);
+    fetchSettings();
+  }, [fetchSettings]);
 
   useEffect(() => {
-    if (isHiddenRoute(location.pathname)) {
-      setIsOpen(false);
-    }
-  }, [location.pathname, isHiddenRoute]);
-
-  useEffect(() => {
-    if (!isPwaStandalone()) return;
-
-    const handleVisibilityChange = () => {
+    const handleVisibility = () => {
       if (document.visibilityState === "visible") {
-        sessionDismissedRef.current = false;
-        fetchAnnouncement();
+        fetchSettings();
       }
     };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, [fetchSettings]);
 
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, [fetchAnnouncement]);
-
-  const handleDismiss = () => {
-    sessionDismissedRef.current = true;
-    if (activeHash) {
-      sessionStorage.setItem(`dismissed_notice_${activeHash}`, "1");
+  const handleDismiss = useCallback(() => {
+    if (notice?.versionHash) {
+      sessionStorage.setItem(`data360_notice_dismissed_${notice.versionHash}`, "true");
     }
     setIsOpen(false);
-  };
+  }, [notice]);
 
-  if (isHiddenRoute(location.pathname) || !message) {
+  const handleOpenChange = useCallback(
+    (open: boolean) => {
+      if (!open) {
+        handleDismiss();
+      } else {
+        setIsOpen(true);
+      }
+    },
+    [handleDismiss]
+  );
+
+  if (isHiddenRoute || !isOpen || !notice || !notice.enabled || !notice.message) {
     return null;
   }
 
-  const theme = getTheme(noticeType);
-  const formattedMessage = formatAnnouncementMessage(message);
-  const displayTitle = cleanHeadingTitle(title);
+  const theme = THEMES[notice.type] || THEMES.active;
+  const displayTitle = formatHeading(notice.title);
+  const formattedMessage = formatMessageLines(notice.message);
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) handleDismiss(); }}>
-      <DialogContent className="premium-card max-w-md p-6 gap-5 sm:rounded-2xl border-border/60 shadow-2xl [&>button.absolute]:w-8 [&>button.absolute]:h-8 [&>button.absolute]:rounded-full [&>button.absolute]:border [&>button.absolute]:border-border/80 [&>button.absolute]:bg-muted/40 [&>button.absolute]:hover:bg-muted [&>button.absolute]:flex [&>button.absolute]:items-center [&>button.absolute]:justify-center [&>button.absolute]:opacity-90 [&>button.absolute]:hover:opacity-100 [&>button.absolute]:text-muted-foreground [&>button.absolute]:hover:text-foreground [&>button.absolute]:transition-colors [&>button.absolute]:top-4 [&>button.absolute]:right-4">
-        {/* Header: Left Icon Box + Right Stack (Pill Badge + Title) */}
-        <div className="flex items-start gap-3.5 pr-10">
-          <div className={cn("w-11 h-11 shrink-0 rounded-xl flex items-center justify-center", theme.iconBg)}>
-            <theme.Icon className="w-5 h-5" />
-          </div>
-          <div className="flex-1 min-w-0 space-y-1 pt-0.5">
-            <div>
-              <span className={cn("inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide uppercase", theme.badge)}>
-                {theme.label}
-              </span>
-            </div>
-            <DialogTitle className="text-base sm:text-lg font-display font-bold text-foreground break-words leading-snug text-left">
-              {displayTitle}
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              Service notice and system status
-            </DialogDescription>
-          </div>
+    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
+      <DialogContent
+        className="w-[92vw] max-w-[440px] rounded-2xl sm:rounded-3xl p-5 sm:p-6 gap-5 border border-border/80 shadow-2xl bg-card [&>button.absolute]:w-8 [&>button.absolute]:h-8 [&>button.absolute]:rounded-full [&>button.absolute]:border [&>button.absolute]:border-border/80 [&>button.absolute]:bg-muted/40 [&>button.absolute]:hover:bg-muted [&>button.absolute]:text-muted-foreground [&>button.absolute]:hover:text-foreground [&>button.absolute]:opacity-100 [&>button.absolute]:top-4 sm:[&>button.absolute]:top-5 [&>button.absolute]:right-4 sm:[&>button.absolute]:right-5 [&>button.absolute]:transition-colors [&>button.absolute]:focus:outline-none [&>button.absolute]:focus:ring-0 [&>button.absolute]:focus-visible:ring-0"
+      >
+        {/* Single vertical column header */}
+        <div className="flex flex-col items-start gap-2.5 pr-8">
+          {/* Compact pill badge with checkmark icon inside */}
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold tracking-wide uppercase border",
+              theme.badge
+            )}
+          >
+            <theme.Icon className="w-3.5 h-3.5 shrink-0" />
+            <span>{theme.label}</span>
+          </span>
+
+          {/* Flush-left bold title */}
+          <DialogTitle className="text-xl sm:text-[22px] font-bold text-foreground leading-snug tracking-tight break-words text-left">
+            {displayTitle}
+          </DialogTitle>
         </div>
 
-        {/* Message Body Inset Card */}
-        <div className="rounded-xl bg-muted/40 border border-border/40 p-4 max-h-[45vh] overflow-y-auto">
-          <p className="text-sm text-foreground/90 leading-relaxed whitespace-pre-wrap break-words text-left">
+        {/* Message body container */}
+        <div className="w-full rounded-2xl border border-border/80 bg-muted/20 dark:bg-muted/10 p-4 sm:p-5 text-sm sm:text-[15px] leading-relaxed text-foreground">
+          <div className="whitespace-pre-wrap break-words space-y-1">
             {formattedMessage}
-          </p>
+          </div>
         </div>
 
-        {/* Action Button: Full-width green button */}
+        {/* Solid CTA button without outer rings */}
         <Button
           type="button"
           onClick={handleDismiss}
-          className={cn("w-full h-11 font-medium rounded-xl transition-all shadow-sm", theme.button)}
+          className={cn(
+            "w-full h-12 rounded-xl text-base font-semibold text-white shadow-sm transition-all duration-150 border-0 outline-none ring-0 focus:ring-0 focus-visible:ring-0 focus:outline-none !bg-none",
+            theme.button
+          )}
         >
           Got it, thanks
         </Button>
@@ -255,3 +232,5 @@ export const SiteAnnouncementBanner: React.FC = () => {
     </Dialog>
   );
 };
+
+export default SiteAnnouncementBanner;
