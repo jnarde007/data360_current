@@ -128,7 +128,7 @@ export default function CustomerDashboard() {
   if (loading) {
     return (
       <CustomerLayout>
-      <CustomerWelcomeModal customerId={user?.customer_id || user?.id} fullName={user?.full_name} username={user?.email} />
+      <CustomerWelcomeModal customerId={user?.customer_id || user?.id} fullName={user?.full_name} username={user?.email} totalOrders={stats.totalCount} loadingOrders={loading} />
         <div className="flex items-center justify-center py-20">
           <Loader2 className="w-6 h-6 animate-spin text-primary" />
         </div>
@@ -138,7 +138,7 @@ export default function CustomerDashboard() {
 
   return (
     <CustomerLayout>
-      <CustomerWelcomeModal customerId={user?.customer_id || user?.id} fullName={user?.full_name} username={user?.email} />
+      <CustomerWelcomeModal customerId={user?.customer_id || user?.id} fullName={user?.full_name} username={user?.email} totalOrders={stats.totalCount} loadingOrders={loading} />
       <div className="space-y-5 lg:space-y-8">
         {/* Welcome */}
         <motion.div initial="hidden" animate="visible" variants={fadeUp} transition={{ duration: 0.4 }}>

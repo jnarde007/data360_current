@@ -7,25 +7,38 @@ interface CustomerWelcomeModalProps {
   customerId?: string;
   fullName?: string;
   username?: string;
+  totalOrders?: number;
+  loadingOrders?: boolean;
 }
 
-export function CustomerWelcomeModal({ customerId, fullName, username }: CustomerWelcomeModalProps) {
+export function CustomerWelcomeModal({
+  customerId,
+  fullName,
+  username,
+  totalOrders = 0,
+  loadingOrders = false,
+}: CustomerWelcomeModalProps) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!customerId) return;
+    // Wait until customer and order stats are fully loaded
+    if (!customerId || loadingOrders) return;
+
+    // Existing buyers who already have orders should NEVER see the welcome modal
+    if (totalOrders > 0) return;
+
     const storageKey = `data360_welcome_seen_${customerId}`;
     const alreadySeen = localStorage.getItem(storageKey);
 
+    // Only show to brand new signups who haven't dismissed it yet
     if (!alreadySeen) {
-      // 500ms delay so dashboard renders smoothly before modal opens
       const timer = setTimeout(() => {
         setOpen(true);
       }, 500);
       return () => clearTimeout(timer);
     }
-  }, [customerId]);
+  }, [customerId, totalOrders, loadingOrders]);
 
   const handleDismiss = () => {
     if (customerId) {
