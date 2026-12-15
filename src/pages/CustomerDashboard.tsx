@@ -1,4 +1,4 @@
-ï»¿import { useSuperAgentPricing } from '@/hooks/use-super-agent-pricing';
+import { useSuperAgentPricing } from '@/hooks/use-super-agent-pricing';
 import { SuperAgentBadge } from '@/components/SuperAgentBadge';
 import { useState, useEffect, useCallback } from 'react';
 import { OrderCountdown } from '@/components/OrderCountdown';
@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { StatusBadge } from '@/components/StatusBadge';
 import { CustomerLayout } from '@/components/CustomerLayout';
+import { CustomerWelcomeModal } from '@/components/CustomerWelcomeModal';
 import { formatGHS } from '@/lib/mock-data';
 import { supabase } from '@/integrations/supabase/client';
 import { useRealtimeRefresh } from '@/hooks/use-realtime-refresh';
@@ -95,7 +96,7 @@ export default function CustomerDashboard() {
 
       const allOrd = (allOrdersRes.data || []) as { total_amount: number; status: string }[];
       // Spent excludes only refunded/cancelled/rejected orders (money was returned).
-      // Everything else â€” delivered, pending, processing, failed â€” counts as spent.
+      // Everything else — delivered, pending, processing, failed — counts as spent.
       const countable = allOrd.filter(o => isOperational(o.status) || o.status === 'delivered');
       const totalSpentVal = countable.reduce((sum, o) => sum + Number(o.total_amount), 0);
       const countableToday = todayOrders.filter((o: any) => isOperational(o.status) || o.status === 'delivered');
@@ -127,6 +128,7 @@ export default function CustomerDashboard() {
   if (loading) {
     return (
       <CustomerLayout>
+      <CustomerWelcomeModal customerId={user?.customer_id || user?.id} fullName={user?.full_name} username={user?.email} />
         <div className="flex items-center justify-center py-20">
           <Loader2 className="w-6 h-6 animate-spin text-primary" />
         </div>
@@ -136,11 +138,12 @@ export default function CustomerDashboard() {
 
   return (
     <CustomerLayout>
+      <CustomerWelcomeModal customerId={user?.customer_id || user?.id} fullName={user?.full_name} username={user?.email} />
       <div className="space-y-5 lg:space-y-8">
         {/* Welcome */}
         <motion.div initial="hidden" animate="visible" variants={fadeUp} transition={{ duration: 0.4 }}>
           <h1 className="text-xl lg:text-3xl font-display font-bold text-foreground tracking-tight">
-            Welcome back, {user?.full_name?.split(' ')[0]}! ðŸ‘‹
+            Welcome back, {user?.full_name?.split(' ')[0]}! ??
           </h1>
           <p className="text-muted-foreground text-xs lg:text-sm mt-0.5 lg:mt-1">Here's your account overview</p>
           {isSuperAgent && <div className="mt-2 flex flex-wrap items-center gap-2"><SuperAgentBadge /><span className="text-xs text-muted-foreground">You get special Super Agent prices on data bundles.</span></div>}
@@ -196,7 +199,7 @@ export default function CustomerDashboard() {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-foreground">Repeat last order</p>
                   <p className="text-[11px] text-muted-foreground truncate">
-                    {recentOrders[0].network} Â· {recentOrders[0].bundle_size} â†’ {recentOrders[0].recipient_phone}
+                    {recentOrders[0].network} · {recentOrders[0].bundle_size} ? {recentOrders[0].recipient_phone}
                   </p>
                 </div>
                 <ArrowRight className="w-4 h-4 text-muted-foreground" />
@@ -211,7 +214,7 @@ export default function CustomerDashboard() {
                     to={`/topup?amount=${v}`}
                     className="rounded-xl border border-border bg-card py-2 text-center text-xs font-semibold text-foreground hover:border-primary/50 hover:text-primary transition-colors"
                   >
-                    â‚µ{v}
+                    ?{v}
                   </Link>
                 ))}
               </div>
@@ -248,11 +251,11 @@ export default function CustomerDashboard() {
                         : <ShoppingCart className="w-4 h-4 text-muted-foreground" />}
                     </div>
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <p className="text-sm font-semibold text-foreground truncate">{o.network} Â· {o.bundle_size}</p>
+                      <p className="text-sm font-semibold text-foreground truncate">{o.network} · {o.bundle_size}</p>
                       <p className="text-xs font-mono tracking-wide text-muted-foreground">{formatPhoneSpaced(o.recipient_phone)}</p>
                       <p className="text-[10px] text-muted-foreground/70">
-                        {o.short_id} Â· {new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
-                        {' Â· '}
+                        {o.short_id} · {new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                        {' · '}
                         {new Date(o.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
                       </p>
                     </div>
