@@ -14,13 +14,15 @@ import { Pagination } from '@/components/Pagination';
 import { DateFilter, filterByDate, type DatePreset } from '@/components/DateFilter';
 import { AttachmentRenderer } from '@/components/support/AttachmentRenderer';
 import { useToast } from '@/hooks/use-toast';
-import { 
-  Loader2, ArrowLeft, Send, LifeBuoy, Search, X, Paperclip, FileText, 
-  Image as ImageIcon, Hash, Layers, AlertTriangle, Tag, User, Wallet, 
-  Phone, ShoppingCart, CheckCircle2, RotateCcw, Sparkles 
+import { formatGHS } from '@/lib/utils';
+import {
+  Loader2, ArrowLeft, Send, LifeBuoy, Search, X, Paperclip, FileText,
+  Image as ImageIcon, Hash, AlertTriangle, Tag, User, Phone,
+  Mail, Wallet, CheckCircle2, RotateCcw, ChevronDown, ChevronUp, ShoppingBag,
+  Calendar
 } from 'lucide-react';
 import { formatDistanceToNow, format } from 'date-fns';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 
 const PAGE_SIZE = 15;
 
@@ -49,47 +51,33 @@ interface Message {
   created_at: string;
 }
 
-interface CustomerRecentOrder {
+interface RecentOrder {
   id: string;
   short_id: string;
   network: string;
   bundle_size: string;
   recipient_phone: string;
+  total_amount: number;
   status: string;
   created_at: string;
 }
 
 const priorityColors: Record<string, string> = {
   low: 'bg-muted text-muted-foreground',
-  medium: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
-  high: 'bg-destructive/10 text-destructive',
+  medium: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
+  high: 'bg-destructive/10 text-destructive border-destructive/20',
 };
 
 const CATEGORIES = ['All', 'Order delayed', 'Order failed', 'Wrong bundle received', 'Wallet top-up issue', 'Payment issue', 'Refund issue', 'Account issue', 'Other'];
 const STATUSES = ['all', 'open', 'pending', 'resolved', 'closed'];
 const PRIORITIES_FILTER = ['all', 'low', 'medium', 'high'];
 
-const CANNED_RESPONSES = [
-  {
-    label: '⏳ Processing (2-5m)',
-    text: 'Your order has been submitted to the network. Delivery usually takes 2–5 minutes. Please verify your data balance (*124# or *126#) shortly.',
-  },
-  {
-    label: '✅ Verified & Delivered',
-    text: 'We have verified your transaction and the data bundle was successfully delivered to your number. Please check your balance and confirm.',
-  },
-  {
-    label: '📱 Request Phone & Network',
-    text: 'Kindly provide the recipient phone number, network, and order short ID so we can trace this transaction immediately.',
-  },
-  {
-    label: '💳 Wallet Credited',
-    text: 'Your top-up payment has been confirmed and credited to your wallet balance. You can now proceed to buy your bundle.',
-  },
-  {
-    label: '🎉 Issue Resolved',
-    text: 'Thank you for contacting DATA360 support! Your issue has been resolved. Please reach out if you need further assistance.',
-  },
+const QUICK_REPLIES = [
+  'We are checking this order with the provider right now.',
+  'Your data bundle has been delivered successfully.',
+  'Please confirm the recipient phone number.',
+  'Your wallet balance has been credited accordingly.',
+  'Issue resolved. Thank you for your patience!',
 ];
 
 export default function AdminSupportPage() {
@@ -105,20 +93,26 @@ export default function AdminSupportPage() {
   const [datePreset, setDatePreset] = useState<DatePreset>('all');
   const [customDate, setCustomDate] = useState<Date | undefined>(undefined);
   const [page, setPage] = useState(1);
+
+  // Selected ticket & thread state
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [sending, setSending] = useState(false);
-  
-  // Customer context
+
+  // Customer context & collapsible toggles
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
-  const [customerWallet, setCustomerWallet] = useState<number | null>(null);
-  const [customerOrders, setCustomerOrders] = useState<CustomerRecentOrder[]>([]);
+  const [customerWalletBalance, setCustomerWalletBalance] = useState<number>(0);
+  const [recentOrders, setRecentOrders] = useState<RecentOrder[]>([]);
   const [relatedOrderShortId, setRelatedOrderShortId] = useState<string | null>(null);
-  
+
+  // Collapsibles (closed by default)
+  const [showDetails, setShowDetails] = useState(false);
+  const [showOrders, setShowOrders] = useState(false);
+
   const [attachment, setAttachment] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -142,6 +136,7 @@ export default function AdminSupportPage() {
   useEffect(() => { loadTickets(); }, [loadTickets]);
   useRealtimeRefresh(['support_tickets' as any], loadTickets, 'admin-tickets-live');
 
+  // Deep-link: auto-open ticket from ?ticket= param
   useEffect(() => {
     if (deepLinkedRef.current || loading || tickets.length === 0) return;
     const ticketParam = searchParams.get('ticket');
@@ -193,30 +188,32 @@ export default function AdminSupportPage() {
 
   const openTicket = async (ticket: Ticket) => {
     setSelectedTicket(ticket);
+    setShowDetails(false);
+    setShowOrders(false);
     loadMessages(ticket.id);
 
     // Fetch customer profile & balance
-    const { data: cust } = await supabase
+    const { data: customerData } = await supabase
       .from('customers')
       .select('full_name, email, phone, wallet_balance')
       .eq('id', ticket.customer_id)
       .maybeSingle();
 
-    setCustomerName(cust?.full_name || 'Customer');
-    setCustomerEmail(cust?.email || '');
-    setCustomerPhone(cust?.phone || '');
-    setCustomerWallet(cust?.wallet_balance ?? null);
+    setCustomerName(customerData?.full_name || 'Customer');
+    setCustomerEmail(customerData?.email || '');
+    setCustomerPhone(customerData?.phone || '');
+    setCustomerWalletBalance(Number(customerData?.wallet_balance || 0));
 
-    // Fetch customer's 3 most recent orders
-    const { data: orders } = await supabase
+    // Fetch recent 3 orders for context
+    const { data: ordersData } = await supabase
       .from('orders')
-      .select('id, short_id, network, bundle_size, recipient_phone, status, created_at')
+      .select('id, short_id, network, bundle_size, recipient_phone, total_amount, status, created_at')
       .eq('customer_id', ticket.customer_id)
       .order('created_at', { ascending: false })
       .limit(3);
+    setRecentOrders((ordersData || []) as any);
 
-    setCustomerOrders((orders || []) as any);
-
+    // Fetch related order short_id if linked
     if (ticket.related_order_id) {
       const { data: orderData } = await supabase
         .from('orders')
@@ -267,8 +264,9 @@ export default function AdminSupportPage() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const sendReply = async () => {
-    if ((!replyText.trim() && !attachment) || !selectedTicket || !user) return;
+  const sendReply = async (textToSend?: string) => {
+    const text = (textToSend ?? replyText).trim();
+    if ((!text && !attachment) || !selectedTicket || !user) return;
     setSending(true);
     try {
       let attachmentUrl: string | null = null;
@@ -284,7 +282,7 @@ export default function AdminSupportPage() {
         ticket_id: selectedTicket.id,
         sender_id: user.id,
         sender_role: 'admin',
-        message: replyText.trim() || (attachmentUrl ? '[Attachment]' : ''),
+        message: text || (attachmentUrl ? '[Attachment]' : ''),
         attachment_url: attachmentUrl,
       } as any);
       if (error) throw error;
@@ -292,7 +290,7 @@ export default function AdminSupportPage() {
       setAttachment(null);
       toast({ title: 'Reply sent', description: 'Your reply has been sent to the customer.' });
     } catch {
-      toast({ title: 'Failed to send', description: 'Could not send reply. Please try again.', variant: 'destructive' });
+      toast({ title: 'Failed to send', description: 'Could not send your reply. Please try again.', variant: 'destructive' });
     } finally {
       setSending(false);
     }
@@ -303,11 +301,17 @@ export default function AdminSupportPage() {
     await supabase.from('support_tickets').update({ status: newStatus } as any).eq('id', selectedTicket.id);
     setSelectedTicket(prev => prev ? { ...prev, status: newStatus } : null);
     loadTickets();
-    toast({ title: `Ticket ${newStatus}`, description: `Status changed to ${newStatus}.` });
   };
 
-  const applyCannedResponse = (text: string) => {
-    setReplyText(prev => prev ? `${prev} ${text}` : text);
+  const toggleResolve = async () => {
+    if (!selectedTicket) return;
+    const isResolved = selectedTicket.status === 'resolved' || selectedTicket.status === 'closed';
+    const nextStatus = isResolved ? 'open' : 'resolved';
+    await changeStatus(nextStatus);
+    toast({
+      title: isResolved ? 'Ticket reopened' : 'Ticket resolved',
+      description: isResolved ? `Ticket ${selectedTicket.short_id} has been reopened.` : `Ticket ${selectedTicket.short_id} is marked as resolved.`
+    });
   };
 
   const resetFilters = () => {
@@ -328,196 +332,258 @@ export default function AdminSupportPage() {
 
     threadView = (
       <div className="space-y-4">
-        <Button 
-          variant="ghost" 
-          size="sm" 
-          onClick={() => { setSelectedTicket(null); setRelatedOrderShortId(null); setAttachment(null); }} 
-          className="gap-1.5 lg:hidden"
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => { setSelectedTicket(null); setRelatedOrderShortId(null); setAttachment(null); }}
+          className="gap-1.5 lg:hidden -ml-1 text-xs"
         >
           <ArrowLeft className="w-4 h-4" /> Back to Tickets
         </Button>
 
-        {/* ── Ticket Header Card ── */}
-        <Card className="overflow-hidden border-border/50">
+        {/* ── 1. Unified Header Card ── */}
+        <Card className="overflow-hidden border-border/60 shadow-xs">
           <CardContent className="p-0">
-            <div className="h-1 bg-gradient-to-r from-primary/60 via-primary/30 to-transparent" />
+            {/* Top decorative accent bar */}
+            <div className="h-1 bg-gradient-to-r from-primary via-primary/50 to-transparent" />
 
-            <div className="px-5 pt-4 pb-3 flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground/60 font-semibold">Subject</span>
-                  <span className="font-mono text-[11px] text-muted-foreground">({selectedTicket.short_id})</span>
+            {/* Primary Header Row: ID, Subject, Status Dropdown, Resolve Toggle */}
+            <div className="p-4 sm:p-5 pb-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-muted text-foreground border border-border/50">
+                      {selectedTicket.short_id}
+                    </span>
+                    <StatusBadge status={selectedTicket.status} />
+                  </div>
+                  <h1 className="text-base sm:text-lg font-display font-bold text-foreground leading-snug break-words">
+                    {selectedTicket.subject}
+                  </h1>
                 </div>
-                <h1 className="text-base lg:text-lg font-display font-bold text-foreground leading-snug">{selectedTicket.subject}</h1>
+
+                {/* Controls: Status Dropdown & Resolve Button */}
+                <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+                  <Select value={selectedTicket.status} onValueChange={changeStatus}>
+                    <SelectTrigger className="w-[115px] h-8 text-xs font-medium">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STATUSES.filter(s => s !== 'all').map(s => (
+                        <SelectItem key={s} value={s} className="capitalize text-xs">{s}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                  <Button
+                    size="sm"
+                    variant={isResolved ? "outline" : "default"}
+                    onClick={toggleResolve}
+                    className={`h-8 text-xs font-medium gap-1.5 px-3 ${
+                      !isResolved
+                        ? '!bg-emerald-600 hover:!bg-emerald-700 !text-white !bg-none border-0'
+                        : 'border-border/80'
+                    }`}
+                  >
+                    {isResolved ? (
+                      <>
+                        <RotateCcw className="w-3.5 h-3.5" /> Reopen
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Resolve
+                      </>
+                    )}
+                  </Button>
+                </div>
               </div>
 
-              {/* Status Controls */}
-              <div className="flex items-center gap-2 shrink-0">
-                {!isResolved ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => changeStatus('resolved')}
-                    className="h-8 gap-1.5 text-xs text-emerald-600 hover:text-emerald-700 border-emerald-500/30 hover:bg-emerald-500/10"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Resolve Ticket
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => changeStatus('open')}
-                    className="h-8 gap-1.5 text-xs text-blue-600 hover:text-blue-700 border-blue-500/30 hover:bg-blue-500/10"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" /> Reopen Ticket
-                  </Button>
+              {/* Tidy Customer Info Sub-line */}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground mt-3 pt-3 border-t border-border/40">
+                <div className="flex items-center gap-1.5 font-medium text-foreground">
+                  <User className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                  <span className="truncate max-w-[160px] sm:max-w-[220px]">{customerName}</span>
+                </div>
+                {customerPhone && (
+                  <div className="flex items-center gap-1 text-muted-foreground">
+                    <Phone className="w-3 h-3 shrink-0" />
+                    <span className="font-mono text-[11px]">{customerPhone}</span>
+                  </div>
                 )}
-
-                <Select value={selectedTicket.status} onValueChange={changeStatus}>
-                  <SelectTrigger className="w-[110px] h-8 text-xs shrink-0">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {STATUSES.filter(s => s !== 'all').map(s => (
-                      <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="mx-5 border-t border-border/30" />
-
-            {/* Metadata Badges */}
-            <div className="px-5 py-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="space-y-0.5">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground/50 font-medium flex items-center gap-1">
-                  <Layers className="w-3 h-3" /> Status
-                </p>
-                <StatusBadge status={selectedTicket.status} />
-              </div>
-              <div className="space-y-0.5">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground/50 font-medium flex items-center gap-1">
-                  <AlertTriangle className="w-3 h-3" /> Priority
-                </p>
-                <Badge variant="outline" className={`text-[10px] capitalize ${priorityColors[selectedTicket.priority]}`}>
-                  {selectedTicket.priority}
-                </Badge>
-              </div>
-              <div className="space-y-0.5">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground/50 font-medium flex items-center gap-1">
-                  <Tag className="w-3 h-3" /> Category
-                </p>
-                <Badge variant="secondary" className="text-[10px] truncate max-w-[130px]">{selectedTicket.category}</Badge>
-              </div>
-              <div className="space-y-0.5">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground/50 font-medium">Created</p>
-                <p className="text-[11px] text-muted-foreground">{formatDistanceToNow(new Date(selectedTicket.created_at), { addSuffix: true })}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* ── Customer Context & Recent Activity Card ── */}
-        <Card className="border-border/50 bg-muted/20">
-          <CardContent className="p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/30 pb-2.5">
-              <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">
-                  {customerInitial}
+                {customerEmail && (
+                  <div className="flex items-center gap-1 text-muted-foreground">
+                    <Mail className="w-3 h-3 shrink-0" />
+                    <span className="truncate max-w-[180px]">{customerEmail}</span>
+                  </div>
+                )}
+                <div className="flex items-center gap-1 sm:ml-auto font-semibold text-foreground">
+                  <Wallet className="w-3.5 h-3.5 text-primary shrink-0" />
+                  <span>Wallet: <span className="text-primary font-bold">{formatGHS(customerWalletBalance)}</span></span>
                 </div>
-                <div>
-                  <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                    {customerName}
-                    {customerEmail && <span className="text-[10px] text-muted-foreground font-normal">({customerEmail})</span>}
+              </div>
+            </div>
+
+            {/* Collapsible Trigger Buttons */}
+            <div className="flex items-center divide-x divide-border/40 border-t border-border/40 bg-muted/20 text-xs">
+              <button
+                type="button"
+                onClick={() => setShowDetails(prev => !prev)}
+                className="flex-1 px-4 py-2 flex items-center justify-between text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors font-medium"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Tag className="w-3.5 h-3.5" />
+                  Ticket Details
+                </span>
+                {showDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowOrders(prev => !prev)}
+                className="flex-1 px-4 py-2 flex items-center justify-between text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors font-medium"
+              >
+                <span className="flex items-center gap-1.5">
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  Recent Orders ({recentOrders.length})
+                </span>
+                {showOrders ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+
+            {/* ── 2. Clickable Expandable Section: Ticket Details ── */}
+            {showDetails && (
+              <div className="p-4 bg-muted/30 border-t border-border/40 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="space-y-0.5">
+                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 font-semibold flex items-center gap-1">
+                    <AlertTriangle className="w-3 h-3" /> Priority
+                  </p>
+                  <Badge variant="outline" className={`text-[10px] font-medium capitalize ${priorityColors[selectedTicket.priority]}`}>
+                    {selectedTicket.priority}
+                  </Badge>
+                </div>
+
+                <div className="space-y-0.5">
+                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 font-semibold flex items-center gap-1">
+                    <Tag className="w-3 h-3" /> Category
+                  </p>
+                  <Badge variant="secondary" className="text-[10px] font-medium">
+                    {selectedTicket.category}
+                  </Badge>
+                </div>
+
+                <div className="space-y-0.5">
+                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 font-semibold flex items-center gap-1">
+                    <Calendar className="w-3 h-3" /> Created
+                  </p>
+                  <p className="text-[11px] text-foreground font-medium">
+                    {format(new Date(selectedTicket.created_at), 'dd MMM yyyy, h:mm a')}
                   </p>
                 </div>
-              </div>
 
-              <div className="flex items-center gap-3 text-xs">
-                {customerPhone && (
-                  <span className="flex items-center gap-1 text-muted-foreground font-mono text-[11px]">
-                    <Phone className="w-3 h-3 text-primary" /> {customerPhone}
-                  </span>
-                )}
-                {customerWallet !== null && (
-                  <span className="flex items-center gap-1 font-semibold text-foreground text-[11px] bg-background/80 px-2 py-0.5 rounded-md border border-border/40">
-                    <Wallet className="w-3 h-3 text-emerald-500" /> GHS {customerWallet.toFixed(2)}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Recent Orders Overview */}
-            {customerOrders.length > 0 ? (
-              <div className="space-y-1.5">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 font-semibold flex items-center gap-1">
-                  <ShoppingCart className="w-3 h-3" /> Recent Orders by Customer
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {customerOrders.map(ord => (
-                    <div key={ord.id} className="p-2 rounded-lg bg-background border border-border/40 text-[11px] space-y-1 shadow-2xs">
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono font-semibold text-primary">{ord.short_id}</span>
-                        <StatusBadge status={ord.status} />
-                      </div>
-                      <p className="text-muted-foreground truncate">{ord.network} {ord.bundle_size}</p>
-                      <p className="text-[10px] text-muted-foreground/60 font-mono">{ord.recipient_phone}</p>
-                    </div>
-                  ))}
+                <div className="space-y-0.5">
+                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 font-semibold flex items-center gap-1">
+                    <Hash className="w-3 h-3" /> Reference
+                  </p>
+                  {relatedOrderShortId ? (
+                    <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-primary">
+                      Order: {relatedOrderShortId}
+                    </span>
+                  ) : selectedTicket.related_wallet_transaction_id ? (
+                    <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-primary">
+                      Txn: {selectedTicket.related_wallet_transaction_id.slice(0, 8)}…
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-muted-foreground">None linked</span>
+                  )}
                 </div>
               </div>
-            ) : (
-              <p className="text-[11px] text-muted-foreground/60 italic">No previous orders found for this customer account.</p>
+            )}
+
+            {/* ── 2. Clickable Expandable Section: Recent Orders ── */}
+            {showOrders && (
+              <div className="p-4 bg-muted/30 border-t border-border/40 space-y-2 text-xs">
+                {recentOrders.length === 0 ? (
+                  <p className="text-muted-foreground text-[11px] py-1">No orders found for this customer.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {recentOrders.map(order => (
+                      <div
+                        key={order.id}
+                        className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-card border border-border/50 shadow-2xs"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-foreground text-xs">{order.short_id}</span>
+                          <span className="font-medium text-xs text-foreground">{order.network} · {order.bundle_size}</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                          <span className="font-mono">{order.recipient_phone}</span>
+                          <span className="font-semibold text-foreground">{formatGHS(order.total_amount)}</span>
+                          <StatusBadge status={order.status} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
           </CardContent>
         </Card>
 
-        {/* ── Initial Message ── */}
-        <div className="flex items-start gap-3 pt-2">
-          <div className="shrink-0 w-8 h-8 rounded-full bg-muted flex items-center justify-center border border-border/50 shadow-sm">
-            <span className="text-[11px] font-bold text-muted-foreground">{customerInitial}</span>
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs font-semibold text-foreground">{customerName}</span>
-              <span className="text-[10px] text-muted-foreground/50">
-                {format(new Date(selectedTicket.created_at), 'dd MMM yyyy, h:mm a')}
-              </span>
+        {/* ── 3. Cleaner Conversation Thread ── */}
+        <div className="space-y-4 py-2 min-h-[180px]">
+          {/* Opening Ticket Inquiry */}
+          <div className="flex items-start gap-3">
+            <div className="shrink-0 w-8 h-8 rounded-full bg-muted flex items-center justify-center border border-border/50 shadow-2xs">
+              <span className="text-[11px] font-bold text-muted-foreground">{customerInitial}</span>
             </div>
-            <div className="rounded-2xl rounded-tl-sm px-4 py-3 bg-muted/80 border border-border/40 max-w-[90%] shadow-sm">
-              <p className="text-[13px] text-foreground whitespace-pre-wrap leading-relaxed">{selectedTicket.message}</p>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-xs font-semibold text-foreground">{customerName}</span>
+                <span className="text-[10px] text-muted-foreground/60">
+                  {format(new Date(selectedTicket.created_at), 'dd MMM yyyy, h:mm a')}
+                </span>
+              </div>
+              <div className="rounded-2xl rounded-tl-xs px-4 py-3 bg-muted/80 border border-border/40 max-w-[92%] sm:max-w-[85%] shadow-2xs">
+                <p className="text-[13px] text-foreground whitespace-pre-wrap leading-relaxed">
+                  {selectedTicket.message}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* ── Messages Thread ── */}
-        <div className="space-y-4">
+          {/* Follow-up Messages */}
           {messagesLoading ? (
-            <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin text-primary" /></div>
-          ) : messages.length === 0 ? (
-            <p className="text-xs text-muted-foreground/50 text-center py-4">No replies yet</p>
+            <div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-primary" /></div>
           ) : (
             messages.map(m => {
               const isAdmin = m.sender_role === 'admin';
               const senderLabel = isAdmin ? 'You (Admin)' : customerName;
               const avatarLetter = isAdmin ? 'A' : customerInitial;
+
               return (
                 <div key={m.id} className="flex items-start gap-3">
-                  <div className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center shadow-sm ${
-                    isAdmin ? 'bg-blue-500/15 border border-blue-500/25' : 'bg-muted border border-border/50'
+                  <div className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center shadow-2xs ${
+                    isAdmin
+                      ? 'bg-blue-500/15 border border-blue-500/30'
+                      : 'bg-muted border border-border/50'
                   }`}>
-                    <span className={`text-[11px] font-bold ${isAdmin ? 'text-blue-600 dark:text-blue-400' : 'text-muted-foreground'}`}>{avatarLetter}</span>
+                    <span className={`text-[11px] font-bold ${isAdmin ? 'text-blue-600 dark:text-blue-400' : 'text-muted-foreground'}`}>
+                      {avatarLetter}
+                    </span>
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
-                      <span className={`text-xs font-semibold ${isAdmin ? 'text-primary' : 'text-foreground'}`}>{senderLabel}</span>
-                      <span className="text-[10px] text-muted-foreground/50">
+                      <span className={`text-xs font-semibold ${isAdmin ? 'text-primary' : 'text-foreground'}`}>
+                        {senderLabel}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground/60">
                         {format(new Date(m.created_at), 'h:mm a')}
                       </span>
                     </div>
-                    <div className={`rounded-2xl px-4 py-3 max-w-[90%] shadow-sm ${
-                      isAdmin ? 'rounded-tl-sm bg-blue-500/[0.08] border border-blue-500/15' : 'rounded-tl-sm bg-muted/80 border border-border/40'
+                    <div className={`rounded-2xl px-4 py-3 max-w-[92%] sm:max-w-[85%] shadow-2xs ${
+                      isAdmin
+                        ? 'rounded-tl-xs bg-blue-500/[0.08] border border-blue-500/20'
+                        : 'rounded-tl-xs bg-muted/80 border border-border/40'
                     }`}>
                       {m.attachment_url && (
                         <div className="mb-2.5">
@@ -525,7 +591,9 @@ export default function AdminSupportPage() {
                         </div>
                       )}
                       {m.message && m.message !== '[Attachment]' && (
-                        <p className="text-[13px] text-foreground whitespace-pre-wrap leading-relaxed">{m.message}</p>
+                        <p className="text-[13px] text-foreground whitespace-pre-wrap leading-relaxed">
+                          {m.message}
+                        </p>
                       )}
                     </div>
                   </div>
@@ -536,29 +604,27 @@ export default function AdminSupportPage() {
           <div ref={messagesEndRef} />
         </div>
 
-        {/* ── Reply Composer + Canned Responses ── */}
-        <Card className="overflow-hidden border-border/50 shadow-sm">
+        {/* ── 3. Reply Composer with Quick-Reply Chips ── */}
+        <Card className="overflow-hidden border-border/60 shadow-xs">
           <CardContent className="p-0">
-            {/* Canned Responses Scroll Bar */}
-            <div className="px-3 pt-3 pb-2 border-b border-border/30 bg-muted/20">
-              <div className="flex items-center gap-1.5 mb-1.5">
-                <Sparkles className="w-3 h-3 text-primary" />
-                <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">Quick Replies</span>
-              </div>
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-                {CANNED_RESPONSES.map((res, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => applyCannedResponse(res.text)}
-                    className="shrink-0 px-2.5 py-1 rounded-full bg-background border border-border/60 hover:border-primary/50 text-[11px] font-medium text-foreground hover:bg-muted/50 transition-colors shadow-2xs"
-                  >
-                    {res.label}
-                  </button>
-                ))}
-              </div>
+            {/* Quick Reply Chips Bar */}
+            <div className="p-2.5 bg-muted/20 border-b border-border/40 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 shrink-0 px-1">
+                Quick replies:
+              </span>
+              {QUICK_REPLIES.map((quick, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setReplyText(quick)}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-card hover:bg-muted text-foreground border border-border/60 hover:border-border transition-colors shrink-0 shadow-2xs"
+                >
+                  {quick.length > 38 ? quick.slice(0, 38) + '…' : quick}
+                </button>
+              ))}
             </div>
 
+            {/* Attached file chip */}
             {attachment && (
               <div className="flex items-center gap-2.5 px-4 py-2 border-b border-border/30 bg-muted/30">
                 {attachment.type.startsWith('image/') ? (
@@ -576,13 +642,14 @@ export default function AdminSupportPage() {
               </div>
             )}
 
+            {/* Textarea */}
             <div className="p-3">
               <Textarea
                 placeholder="Type your reply (or select a quick reply above)..."
                 value={replyText}
                 onChange={e => setReplyText(e.target.value)}
                 rows={3}
-                className="resize-none border-0 shadow-none focus-visible:ring-0 px-1 text-[13px]"
+                className="resize-none border-0 shadow-none focus-visible:ring-0 px-1 text-[13px] leading-relaxed"
                 maxLength={2000}
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.shiftKey) {
@@ -593,7 +660,8 @@ export default function AdminSupportPage() {
               />
             </div>
 
-            <div className="flex items-center justify-between px-3 pb-3">
+            {/* Composer Footer Actions */}
+            <div className="flex items-center justify-between px-3 pb-3 pt-1 border-t border-border/20">
               <div className="flex items-center gap-1">
                 <input
                   ref={fileInputRef}
@@ -606,18 +674,22 @@ export default function AdminSupportPage() {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="h-8 w-8 text-muted-foreground/60 hover:text-muted-foreground"
+                  className="h-8 w-8 text-muted-foreground/70 hover:text-muted-foreground"
                   onClick={() => fileInputRef.current?.click()}
-                  title="Attach file"
+                  title="Attach file (image or PDF)"
                 >
                   <Paperclip className="w-4 h-4" />
                 </Button>
+                <span className="text-[11px] text-muted-foreground/50 hidden sm:inline ml-1">
+                  Press Enter to send, Shift+Enter for new line
+                </span>
               </div>
+
               <Button
                 size="sm"
-                onClick={sendReply}
+                onClick={() => sendReply()}
                 disabled={sending || (!replyText.trim() && !attachment)}
-                className="h-8 px-4 gap-1.5 text-xs"
+                className="h-8 px-4 gap-1.5 text-xs font-medium"
               >
                 {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                 Send Reply
@@ -629,7 +701,7 @@ export default function AdminSupportPage() {
     );
   }
 
-  // ─── Main Tickets Workspace ───
+  // ─── Inbox + Thread Workspace ───
   return (
     <AdminLayout>
       <div className="space-y-5">
@@ -638,7 +710,7 @@ export default function AdminSupportPage() {
           <p className="text-xs text-muted-foreground mt-0.5">Manage customer support requests · {filtered.length} shown</p>
         </div>
 
-        <div className="lg:grid lg:grid-cols-[minmax(320px,380px)_1fr] lg:gap-5 lg:items-start">
+        <div className="lg:grid lg:grid-cols-[minmax(320px,400px)_1fr] lg:gap-5 lg:items-start">
           <div className={`${selectedTicket ? 'hidden lg:block' : 'block'} space-y-3 lg:sticky lg:top-24`}>
             {/* Filters */}
             <div className="flex flex-wrap gap-2 items-center">
@@ -685,11 +757,8 @@ export default function AdminSupportPage() {
                   {paged.map(t => {
                     const active = selectedTicket?.id === t.id;
                     return (
-                      <button 
-                        key={t.id} 
-                        onClick={() => openTicket(t)}
-                        className={`w-full text-left rounded-2xl border p-3.5 transition-colors ${active ? 'border-primary/40 bg-primary/5' : 'border-border/50 bg-card hover:bg-muted/40'}`}
-                      >
+                      <button key={t.id} onClick={() => openTicket(t)}
+                        className={`w-full text-left rounded-2xl border p-3.5 transition-colors ${active ? 'border-primary/40 bg-primary/5' : 'border-border/50 bg-card hover:bg-muted/40'}`}>
                         <div className="flex items-start justify-between gap-2">
                           <p className="text-sm font-semibold text-foreground truncate">{t.subject}</p>
                           <StatusBadge status={t.status} />
