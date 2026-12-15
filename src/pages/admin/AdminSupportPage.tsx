@@ -1,34 +1,42 @@
-﻿import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+﻿import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { supabase } from '@/integrations/supabase/client';
+import { useRealtimeRefresh } from '@/hooks/use-realtime-refresh';
 import { useAuth } from '@/contexts/AuthContext';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { useToast } from '@/hooks/use-toast';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Card, CardContent } from '@/components/ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { StatusBadge } from '@/components/StatusBadge';
+import { Pagination } from '@/components/Pagination';
+import { DateFilter, filterByDate, type DatePreset } from '@/components/DateFilter';
 import { AttachmentRenderer } from '@/components/support/AttachmentRenderer';
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu';
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle
-} from '@/components/ui/alert-dialog';
-import {
-  Loader2, ArrowLeft, Send, LifeBuoy, MoreVertical, Trash2, Paperclip,
-  Check, CheckCheck, X, Search, CheckCircle2, RotateCcw, ExternalLink
+import { useToast } from '@/hooks/use-toast';
+import { 
+  Loader2, ArrowLeft, Send, LifeBuoy, Search, X, Paperclip, FileText, 
+  Image as ImageIcon, Hash, Layers, AlertTriangle, Tag, User, Wallet, 
+  Phone, ShoppingCart, CheckCircle2, RotateCcw, Sparkles 
 } from 'lucide-react';
-import { format, isToday, isYesterday } from 'date-fns';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { formatDistanceToNow, format } from 'date-fns';
+import { useSearchParams, Link } from 'react-router-dom';
 
-interface CustomerThread {
-  ticketId: string;
-  customerId: string;
-  customerName: string;
-  customerEmail: string;
-  customerPhone?: string;
-  lastMessage: string;
-  lastMessageTime: string;
-  unreadCount: number;
+const PAGE_SIZE = 15;
+
+interface Ticket {
+  id: string;
+  short_id: string;
+  customer_id: string;
+  subject: string;
+  category: string;
+  message: string;
+  priority: string;
   status: string;
+  created_at: string;
+  updated_at: string;
+  related_order_id: string | null;
+  related_wallet_transaction_id: string | null;
 }
 
 interface Message {
@@ -39,773 +47,682 @@ interface Message {
   message: string;
   attachment_url: string | null;
   created_at: string;
-  read_at: string | null;
 }
 
-function formatDateDivider(dateStr: string) {
-  const d = new Date(dateStr);
-  if (isToday(d)) return 'Today';
-  if (isYesterday(d)) return 'Yesterday';
-  return format(d, 'MMM d, yyyy');
+interface CustomerRecentOrder {
+  id: string;
+  short_id: string;
+  network: string;
+  bundle_size: string;
+  recipient_phone: string;
+  status: string;
+  created_at: string;
 }
+
+const priorityColors: Record<string, string> = {
+  low: 'bg-muted text-muted-foreground',
+  medium: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+  high: 'bg-destructive/10 text-destructive',
+};
+
+const CATEGORIES = ['All', 'Order delayed', 'Order failed', 'Wrong bundle received', 'Wallet top-up issue', 'Payment issue', 'Refund issue', 'Account issue', 'Other'];
+const STATUSES = ['all', 'open', 'pending', 'resolved', 'closed'];
+const PRIORITIES_FILTER = ['all', 'low', 'medium', 'high'];
+
+const CANNED_RESPONSES = [
+  {
+    label: '⏳ Processing (2-5m)',
+    text: 'Your order has been submitted to the network. Delivery usually takes 2–5 minutes. Please verify your data balance (*124# or *126#) shortly.',
+  },
+  {
+    label: '✅ Verified & Delivered',
+    text: 'We have verified your transaction and the data bundle was successfully delivered to your number. Please check your balance and confirm.',
+  },
+  {
+    label: '📱 Request Phone & Network',
+    text: 'Kindly provide the recipient phone number, network, and order short ID so we can trace this transaction immediately.',
+  },
+  {
+    label: '💳 Wallet Credited',
+    text: 'Your top-up payment has been confirmed and credited to your wallet balance. You can now proceed to buy your bundle.',
+  },
+  {
+    label: '🎉 Issue Resolved',
+    text: 'Thank you for contacting DATA360 support! Your issue has been resolved. Please reach out if you need further assistance.',
+  },
+];
 
 export default function AdminSupportPage() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-
-  const [threads, setThreads] = useState<CustomerThread[]>([]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
-
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('All');
+  const [priorityFilter, setPriorityFilter] = useState('all');
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  const [customDate, setCustomDate] = useState<Date | undefined>(undefined);
+  const [page, setPage] = useState(1);
+  const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [messagesLoading, setMessagesLoading] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [sending, setSending] = useState(false);
-  const [updatingStatus, setUpdatingStatus] = useState(false);
-
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'unread' | 'resolved'>('all');
-
+  
+  // Customer context
+  const [customerName, setCustomerName] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [customerWallet, setCustomerWallet] = useState<number | null>(null);
+  const [customerOrders, setCustomerOrders] = useState<CustomerRecentOrder[]>([]);
+  const [relatedOrderShortId, setRelatedOrderShortId] = useState<string | null>(null);
+  
   const [attachment, setAttachment] = useState<File | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const isNearBottomRef = useRef(true);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const deepLinkedRef = useRef(false);
 
-  const scrollToBottom = useCallback((smooth = true) => {
-    messagesEndRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
-  }, []);
-
-  const fetchThreads = useCallback(async () => {
+  const loadTickets = useCallback(async () => {
     try {
-      const { data: tickets, error } = await supabase
+      const { data, error } = await supabase
         .from('support_tickets')
-        .select('id, customer_id, updated_at, admin_cleared_at, message, created_at, status')
+        .select('*')
         .order('updated_at', { ascending: false });
-
       if (error) throw error;
-      if (!tickets || tickets.length === 0) {
-        setThreads([]);
-        setLoading(false);
-        return;
-      }
-
-      const customerIds = [...new Set(tickets.map((t) => t.customer_id).filter(Boolean))];
-
-      const [{ data: customersData }, { data: allMessages }] = await Promise.all([
-        supabase
-          .from('customers')
-          .select('id, full_name, email, phone, username')
-          .in('id', customerIds),
-        supabase
-          .from('support_messages')
-          .select('id, ticket_id, message, created_at, sender_role, read_at')
-          .in('ticket_id', tickets.map((t) => t.id))
-          .order('created_at', { ascending: false }),
-      ]);
-
-      const customerMap = new Map((customersData || []).map((c) => [c.id, c]));
-      const ticketMessagesMap = new Map<string, any[]>();
-      (allMessages || []).forEach((m) => {
-        const list = ticketMessagesMap.get(m.ticket_id) || [];
-        list.push(m);
-        ticketMessagesMap.set(m.ticket_id, list);
-      });
-
-      const threadList: CustomerThread[] = [];
-
-      tickets.forEach((ticket) => {
-        const cust = customerMap.get(ticket.customer_id);
-        const ticketMsgs = ticketMessagesMap.get(ticket.id) || [];
-
-        const clearedAt = ticket.admin_cleared_at ? new Date(ticket.admin_cleared_at).getTime() : 0;
-        const validMsgs = ticketMsgs.filter((m) => new Date(m.created_at).getTime() > clearedAt);
-
-        // GHOST FILTER: Ignore abandoned sessions with zero messages
-        const isGhost = validMsgs.length === 0 && (ticket.message === 'Chat session started' || !ticket.message);
-        if (isGhost) return;
-
-        const latestMsg = validMsgs[0];
-        const unreadCount = validMsgs.filter(
-          (m) => m.sender_role === 'customer' && !m.read_at
-        ).length;
-
-        const resolvedName =
-          cust?.full_name?.trim() || cust?.username || cust?.email?.split('@')[0] || 'Customer';
-        const resolvedEmail = cust?.email || 'No email';
-        const resolvedPhone = cust?.phone || undefined;
-
-        threadList.push({
-          ticketId: ticket.id,
-          customerId: ticket.customer_id,
-          customerName: resolvedName,
-          customerEmail: resolvedEmail,
-          customerPhone: resolvedPhone,
-          lastMessage: latestMsg?.message || ticket.message || 'Support inquiry',
-          lastMessageTime: latestMsg?.created_at || ticket.updated_at || ticket.created_at,
-          unreadCount,
-          status: ticket.status || 'open',
-        });
-      });
-
-      threadList.sort(
-        (a, b) => new Date(b.lastMessageTime).getTime() - new Date(a.lastMessageTime).getTime()
-      );
-
-      setThreads(threadList);
-
-      if (!activeTicketId && threadList.length > 0 && window.innerWidth >= 768) {
-        setActiveTicketId(threadList[0].ticketId);
-      }
-    } catch (err: any) {
-      console.error('Error fetching support threads:', err);
+      setTickets((data || []) as any);
+    } catch {
+      // silent
     } finally {
       setLoading(false);
     }
-  }, [activeTicketId]);
+  }, []);
 
-  const fetchMessages = useCallback(async (ticketId: string) => {
-    setLoadingMessages(true);
+  useEffect(() => { loadTickets(); }, [loadTickets]);
+  useRealtimeRefresh(['support_tickets' as any], loadTickets, 'admin-tickets-live');
+
+  useEffect(() => {
+    if (deepLinkedRef.current || loading || tickets.length === 0) return;
+    const ticketParam = searchParams.get('ticket');
+    if (!ticketParam) return;
+    const match = tickets.find(t => t.id === ticketParam || t.short_id === ticketParam);
+    if (match) {
+      deepLinkedRef.current = true;
+      openTicket(match);
+      setSearchParams({}, { replace: true });
+    }
+  }, [tickets, loading, searchParams]);
+
+  const filtered = useMemo(() => {
+    return filterByDate(
+      tickets.filter(t => {
+        if (statusFilter !== 'all' && t.status !== statusFilter) return false;
+        if (categoryFilter !== 'All' && t.category !== categoryFilter) return false;
+        if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
+        if (search) {
+          const q = search.toLowerCase();
+          if (!t.short_id.toLowerCase().includes(q) && !t.subject.toLowerCase().includes(q)) return false;
+        }
+        return true;
+      }),
+      (t: Ticket) => t.created_at,
+      datePreset, customDate
+    );
+  }, [tickets, statusFilter, categoryFilter, priorityFilter, search, datePreset, customDate]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  const loadMessages = useCallback(async (ticketId: string) => {
+    setMessagesLoading(true);
     try {
-      const { data: ticket } = await supabase
-        .from('support_tickets')
-        .select('admin_cleared_at')
-        .eq('id', ticketId)
-        .maybeSingle();
-
       const { data, error } = await supabase
         .from('support_messages')
         .select('*')
         .eq('ticket_id', ticketId)
         .order('created_at', { ascending: true });
-
       if (error) throw error;
-
-      let valid = (data || []) as Message[];
-      if (ticket?.admin_cleared_at) {
-        const clearedTime = new Date(ticket.admin_cleared_at).getTime();
-        valid = valid.filter((m) => new Date(m.created_at).getTime() > clearedTime);
-      }
-
-      setMessages(valid);
-
-      // Auto mark read
-      supabase
-        .rpc('mark_support_messages_read', { p_ticket_id: ticketId })
-        .then(() => {
-          setThreads((prev) =>
-            prev.map((t) => (t.ticketId === ticketId ? { ...t, unreadCount: 0 } : t))
-          );
-        })
-        .catch(() => {});
-    } catch (err: any) {
-      console.error('Error fetching messages:', err);
+      setMessages((data || []) as any);
+    } catch {
+      // silent
     } finally {
-      setLoadingMessages(false);
+      setMessagesLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    fetchThreads();
-  }, [fetchThreads]);
+  const openTicket = async (ticket: Ticket) => {
+    setSelectedTicket(ticket);
+    loadMessages(ticket.id);
 
-  useEffect(() => {
-    if (activeTicketId) {
-      fetchMessages(activeTicketId);
-    }
-  }, [activeTicketId, fetchMessages]);
+    // Fetch customer profile & balance
+    const { data: cust } = await supabase
+      .from('customers')
+      .select('full_name, email, phone, wallet_balance')
+      .eq('id', ticket.customer_id)
+      .maybeSingle();
 
-  // Realtime subscription for active chat
-  useEffect(() => {
-    if (!activeTicketId) return;
+    setCustomerName(cust?.full_name || 'Customer');
+    setCustomerEmail(cust?.email || '');
+    setCustomerPhone(cust?.phone || '');
+    setCustomerWallet(cust?.wallet_balance ?? null);
 
-    const channel = supabase
-      .channel(`admin-chat-live-${activeTicketId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'support_messages',
-          filter: `ticket_id=eq.${activeTicketId}`,
-        },
-        (payload) => {
-          const newMsg = payload.new as Message;
-          setMessages((prev) => {
-            if (prev.some((m) => m.id === newMsg.id)) return prev;
-            return [...prev, newMsg];
-          });
+    // Fetch customer's 3 most recent orders
+    const { data: orders } = await supabase
+      .from('orders')
+      .select('id, short_id, network, bundle_size, recipient_phone, status, created_at')
+      .eq('customer_id', ticket.customer_id)
+      .order('created_at', { ascending: false })
+      .limit(3);
 
-          if (newMsg.sender_role === 'customer') {
-            supabase
-              .rpc('mark_support_messages_read', { p_ticket_id: activeTicketId })
-              .catch(() => {});
-          }
+    setCustomerOrders((orders || []) as any);
 
-          setThreads((prev) =>
-            prev.map((t) =>
-              t.ticketId === activeTicketId
-                ? {
-                    ...t,
-                    lastMessage: newMsg.message || 'Attachment sent',
-                    lastMessageTime: newMsg.created_at,
-                    unreadCount: 0,
-                    status: 'open',
-                  }
-                : t
-            )
-          );
-
-          setTimeout(() => scrollToBottom(true), 80);
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [activeTicketId, scrollToBottom]);
-
-  const activeThread = useMemo(
-    () => threads.find((t) => t.ticketId === activeTicketId),
-    [threads, activeTicketId]
-  );
-
-  const filteredThreads = useMemo(() => {
-    return threads.filter((t) => {
-      const matchSearch =
-        t.customerName.toLowerCase().includes(search.toLowerCase()) ||
-        t.customerEmail.toLowerCase().includes(search.toLowerCase()) ||
-        (t.customerPhone && t.customerPhone.includes(search));
-
-      const matchFilter =
-        filter === 'all'
-          ? true
-          : filter === 'unread'
-          ? t.unreadCount > 0
-          : t.status === 'resolved';
-
-      return matchSearch && matchFilter;
-    });
-  }, [threads, search, filter]);
-
-  // Handle Mark Resolved / Reopen
-  const handleToggleResolve = async () => {
-    if (!activeTicketId || !activeThread || updatingStatus) return;
-    const nextStatus = activeThread.status === 'resolved' ? 'open' : 'resolved';
-    setUpdatingStatus(true);
-
-    try {
-      const { error } = await supabase
-        .from('support_tickets')
-        .update({ status: nextStatus, updated_at: new Date().toISOString() })
-        .eq('id', activeTicketId);
-
-      if (error) throw error;
-
-      setThreads((prev) =>
-        prev.map((t) => (t.ticketId === activeTicketId ? { ...t, status: nextStatus } : t))
-      );
-
-      toast({
-        title: nextStatus === 'resolved' ? 'Conversation Resolved' : 'Conversation Reopened',
-        description:
-          nextStatus === 'resolved'
-            ? 'Ticket moved to Resolved tab. New customer messages will reopen it automatically.'
-            : 'Ticket is now active.',
-      });
-    } catch (err: any) {
-      toast({
-        title: 'Failed to update status',
-        description: err.message,
-        variant: 'destructive',
-      });
-    } finally {
-      setUpdatingStatus(false);
+    if (ticket.related_order_id) {
+      const { data: orderData } = await supabase
+        .from('orders')
+        .select('short_id')
+        .eq('id', ticket.related_order_id)
+        .maybeSingle();
+      setRelatedOrderShortId(orderData?.short_id || null);
+    } else {
+      setRelatedOrderShortId(null);
     }
   };
 
-  const handleSendMessage = async () => {
-    const text = replyText.trim();
-    if ((!text && !attachment) || !activeTicketId || !user?.id || sending) return;
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
 
+  useEffect(() => {
+    if (!selectedTicket) return;
+    const channel = supabase
+      .channel(`admin-ticket-msgs-${selectedTicket.id}`)
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'support_messages',
+        filter: `ticket_id=eq.${selectedTicket.id}`,
+      }, (payload) => {
+        const msg = payload.new as any;
+        setMessages(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg]);
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [selectedTicket?.id]);
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const maxSize = 5 * 1024 * 1024;
+    const allowed = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
+    if (!allowed.includes(file.type)) {
+      toast({ title: 'Invalid file type', description: 'Only PNG, JPG, WebP, and PDF files are allowed.', variant: 'destructive' });
+      return;
+    }
+    if (file.size > maxSize) {
+      toast({ title: 'File too large', description: 'Maximum file size is 5MB.', variant: 'destructive' });
+      return;
+    }
+    setAttachment(file);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const sendReply = async () => {
+    if ((!replyText.trim() && !attachment) || !selectedTicket || !user) return;
     setSending(true);
-    let attachmentUrl: string | null = null;
-
     try {
+      let attachmentUrl: string | null = null;
       if (attachment) {
-        setUploading(true);
-        const ext = attachment.name.split('.').pop();
-        const path = `admin/${Date.now()}.${ext}`;
-        const { error: upErr } = await supabase.storage
-          .from('support-attachments')
-          .upload(path, attachment);
-        if (upErr) throw upErr;
-
-        const { data: pubData } = supabase.storage
-          .from('support-attachments')
-          .getPublicUrl(path);
-        attachmentUrl = pubData.publicUrl;
+        const ext = attachment.name.split('.').pop()?.toLowerCase() || 'bin';
+        const path = `admin/${selectedTicket.id}/${crypto.randomUUID()}.${ext}`;
+        const { error: uploadErr } = await supabase.storage.from('support-attachments').upload(path, attachment);
+        if (uploadErr) throw uploadErr;
+        const { data: urlData } = supabase.storage.from('support-attachments').getPublicUrl(path);
+        attachmentUrl = urlData.publicUrl;
       }
-
-      const tempId = `temp-${Date.now()}`;
-      const optimisticMsg: Message = {
-        id: tempId,
-        ticket_id: activeTicketId,
+      const { error } = await supabase.from('support_messages').insert({
+        ticket_id: selectedTicket.id,
         sender_id: user.id,
         sender_role: 'admin',
-        message: text || (attachmentUrl ? 'Attachment sent' : ''),
+        message: replyText.trim() || (attachmentUrl ? '[Attachment]' : ''),
         attachment_url: attachmentUrl,
-        created_at: new Date().toISOString(),
-        read_at: null,
-      };
-
-      setMessages((prev) => [...prev, optimisticMsg]);
+      } as any);
+      if (error) throw error;
       setReplyText('');
       setAttachment(null);
-      setTimeout(() => scrollToBottom(true), 50);
-
-      const { data: insertedMsg, error: sendErr } = await supabase
-        .from('support_messages')
-        .insert({
-          ticket_id: activeTicketId,
-          sender_id: user.id,
-          sender_role: 'admin',
-          message: text || (attachmentUrl ? 'Attachment sent' : ''),
-          attachment_url: attachmentUrl,
-        })
-        .select()
-        .single();
-
-      if (sendErr) throw sendErr;
-
-      setMessages((prev) =>
-        prev.map((m) => (m.id === tempId ? (insertedMsg as Message) : m))
-      );
-
-      setThreads((prev) =>
-        prev.map((t) =>
-          t.ticketId === activeTicketId
-            ? {
-                ...t,
-                lastMessage: text || (attachmentUrl ? 'Attachment sent' : ''),
-                lastMessageTime: new Date().toISOString(),
-              }
-            : t
-        )
-      );
-    } catch (err: any) {
-      console.error('Send error:', err);
-      toast({
-        title: 'Error sending reply',
-        description: err.message,
-        variant: 'destructive',
-      });
+      toast({ title: 'Reply sent', description: 'Your reply has been sent to the customer.' });
+    } catch {
+      toast({ title: 'Failed to send', description: 'Could not send reply. Please try again.', variant: 'destructive' });
     } finally {
       setSending(false);
-      setUploading(false);
     }
   };
 
-  const handleClearHistory = async () => {
-    if (!activeTicketId) return;
-    setDeleting(true);
-    try {
-      const { error } = await supabase
-        .from('support_tickets')
-        .update({ admin_cleared_at: new Date().toISOString() })
-        .eq('id', activeTicketId);
-
-      if (error) throw error;
-
-      setMessages([]);
-      setThreads((prev) =>
-        prev.map((t) =>
-          t.ticketId === activeTicketId ? { ...t, lastMessage: 'Cleared by admin', unreadCount: 0 } : t
-        )
-      );
-
-      toast({ title: 'Chat cleared from admin view' });
-      setDeleteDialogOpen(false);
-    } catch (err: any) {
-      toast({ title: 'Failed to clear chat', description: err.message, variant: 'destructive' });
-    } finally {
-      setDeleting(false);
-    }
+  const changeStatus = async (newStatus: string) => {
+    if (!selectedTicket) return;
+    await supabase.from('support_tickets').update({ status: newStatus } as any).eq('id', selectedTicket.id);
+    setSelectedTicket(prev => prev ? { ...prev, status: newStatus } : null);
+    loadTickets();
+    toast({ title: `Ticket ${newStatus}`, description: `Status changed to ${newStatus}.` });
   };
 
-  return (
-    <AdminLayout>
-      <div className="h-[calc(100vh-4.25rem)] -m-4 sm:-m-6 flex bg-background overflow-hidden select-none">
-        {/* Left Sidebar (Thread List) */}
-        <aside
-          className={`${
-            activeTicketId ? 'hidden md:flex' : 'flex'
-          } w-full md:w-80 lg:w-96 flex-col border-r border-border/40 bg-card/60 shrink-0`}
+  const applyCannedResponse = (text: string) => {
+    setReplyText(prev => prev ? `${prev} ${text}` : text);
+  };
+
+  const resetFilters = () => {
+    setSearch('');
+    setStatusFilter('all');
+    setCategoryFilter('All');
+    setPriorityFilter('all');
+    setDatePreset('all');
+    setCustomDate(undefined);
+    setPage(1);
+  };
+
+  // ─── Ticket Detail View ───
+  let threadView: JSX.Element | null = null;
+  if (selectedTicket) {
+    const customerInitial = customerName.charAt(0).toUpperCase() || 'C';
+    const isResolved = selectedTicket.status === 'resolved' || selectedTicket.status === 'closed';
+
+    threadView = (
+      <div className="space-y-4">
+        <Button 
+          variant="ghost" 
+          size="sm" 
+          onClick={() => { setSelectedTicket(null); setRelatedOrderShortId(null); setAttachment(null); }} 
+          className="gap-1.5 lg:hidden"
         >
-          {/* Search & Tabs */}
-          <div className="p-3 border-b border-border/40 space-y-2.5">
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
-                placeholder="Search customers or phone..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full h-9 pl-9 pr-3 rounded-xl bg-muted/50 border border-border/40 text-xs focus:outline-hidden focus:ring-1 focus:ring-primary"
-              />
-              {search && (
-                <button
-                  onClick={() => setSearch('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
+          <ArrowLeft className="w-4 h-4" /> Back to Tickets
+        </Button>
 
-            {/* Filter Tabs */}
-            <div className="flex gap-1.5 text-xs">
-              <button
-                onClick={() => setFilter('all')}
-                className={`px-3 py-1 rounded-lg font-medium transition-colors ${
-                  filter === 'all'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-muted/50 text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                All
-              </button>
-              <button
-                onClick={() => setFilter('unread')}
-                className={`px-3 py-1 rounded-lg font-medium transition-colors ${
-                  filter === 'unread'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-muted/50 text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                Unread
-              </button>
-              <button
-                onClick={() => setFilter('resolved')}
-                className={`px-3 py-1 rounded-lg font-medium transition-colors ${
-                  filter === 'resolved'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-muted/50 text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                Resolved
-              </button>
-            </div>
-          </div>
+        {/* ── Ticket Header Card ── */}
+        <Card className="overflow-hidden border-border/50">
+          <CardContent className="p-0">
+            <div className="h-1 bg-gradient-to-r from-primary/60 via-primary/30 to-transparent" />
 
-          {/* Thread List */}
-          <div className="flex-1 overflow-y-auto divide-y divide-border/20">
-            {loading ? (
-              <div className="p-8 text-center">
-                <Loader2 className="w-5 h-5 animate-spin mx-auto text-primary" />
-              </div>
-            ) : filteredThreads.length === 0 ? (
-              <div className="p-8 text-center text-xs text-muted-foreground">
-                No conversations found.
-              </div>
-            ) : (
-              filteredThreads.map((t) => {
-                const isSelected = t.ticketId === activeTicketId;
-                const initials = t.customerName.slice(0, 2).toUpperCase();
-
-                return (
-                  <button
-                    key={t.ticketId}
-                    onClick={() => setActiveTicketId(t.ticketId)}
-                    className={`w-full text-left p-3 flex items-start gap-3 transition-colors ${
-                      isSelected
-                        ? 'bg-primary/10 border-l-2 border-primary'
-                        : 'hover:bg-muted/40'
-                    }`}
-                  >
-                    <div className="w-9 h-9 rounded-full bg-primary/15 text-primary font-semibold text-xs flex items-center justify-center shrink-0">
-                      {initials}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1">
-                        <p className="text-xs font-semibold text-foreground truncate">
-                          {t.customerName}
-                        </p>
-                        <span className="text-[10px] text-muted-foreground shrink-0">
-                          {format(new Date(t.lastMessageTime), 'h:mm a')}
-                        </span>
-                      </div>
-                      <p className="text-xs text-muted-foreground truncate mt-0.5">
-                        {t.lastMessage}
-                      </p>
-                      {t.customerPhone && (
-                        <p className="text-[10px] text-muted-foreground/80 mt-0.5 font-mono">
-                          {t.customerPhone}
-                        </p>
-                      )}
-                    </div>
-                    {t.unreadCount > 0 && (
-                      <span className="w-4 h-4 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center shrink-0">
-                        {t.unreadCount}
-                      </span>
-                    )}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </aside>
-
-        {/* Right Panel (Chat Conversation) */}
-        <section
-          className={`${
-            activeTicketId ? 'flex' : 'hidden md:flex'
-          } flex-1 flex-col bg-card/30 overflow-hidden`}
-        >
-          {activeThread ? (
-            <>
-              {/* Header */}
-              <header className="px-4 py-3 border-b border-border/40 bg-card/80 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => setActiveTicketId(null)}
-                    className="md:hidden text-muted-foreground hover:text-foreground p-1"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                  </button>
-                  <div className="w-9 h-9 rounded-full bg-primary/15 text-primary font-semibold text-xs flex items-center justify-center">
-                    {activeThread.customerName.slice(0, 2).toUpperCase()}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-foreground">
-                        {activeThread.customerName}
-                      </p>
-                      {activeThread.status === 'resolved' ? (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-muted text-muted-foreground">
-                          Resolved
-                        </span>
-                      ) : (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-emerald-500/15 text-emerald-600">
-                          Active
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-muted-foreground">
-                      {activeThread.customerEmail}
-                      {activeThread.customerPhone && ` • ${activeThread.customerPhone}`}
-                    </p>
-                  </div>
+            <div className="px-5 pt-4 pb-3 flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground/60 font-semibold">Subject</span>
+                  <span className="font-mono text-[11px] text-muted-foreground">({selectedTicket.short_id})</span>
                 </div>
+                <h1 className="text-base lg:text-lg font-display font-bold text-foreground leading-snug">{selectedTicket.subject}</h1>
+              </div>
 
-                <div className="flex items-center gap-2">
+              {/* Status Controls */}
+              <div className="flex items-center gap-2 shrink-0">
+                {!isResolved ? (
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={handleToggleResolve}
-                    disabled={updatingStatus}
-                    className={`h-8 gap-1.5 text-xs ${
-                      activeThread.status === 'resolved'
-                        ? 'text-muted-foreground hover:bg-muted'
-                        : 'text-emerald-600 border-emerald-600/30 hover:bg-emerald-500/10'
-                    }`}
+                    onClick={() => changeStatus('resolved')}
+                    className="h-8 gap-1.5 text-xs text-emerald-600 hover:text-emerald-700 border-emerald-500/30 hover:bg-emerald-500/10"
                   >
-                    {activeThread.status === 'resolved' ? (
-                      <>
-                        <RotateCcw className="w-3.5 h-3.5" /> Reopen
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Resolve
-                      </>
-                    )}
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Resolve Ticket
                   </Button>
-
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button className="p-1.5 rounded-md hover:bg-muted text-muted-foreground">
-                        <MoreVertical className="w-4 h-4" />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-48">
-                      <DropdownMenuItem
-                        onClick={() => navigate(`/admin/customers/${activeThread.customerId}`)}
-                        className="text-xs gap-2"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" /> View Customer Profile
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => setDeleteDialogOpen(true)}
-                        className="text-xs gap-2 text-destructive focus:text-destructive"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" /> Clear History
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </header>
-
-              {/* Resolved notice banner */}
-              {activeThread.status === 'resolved' && (
-                <div className="bg-muted/40 border-b border-border/30 px-4 py-2 text-center text-xs text-muted-foreground">
-                  This conversation is marked as resolved. New messages from the customer will automatically reopen it.
-                </div>
-              )}
-
-              {/* Messages Body */}
-              <div
-                ref={messagesContainerRef}
-                className="flex-1 overflow-y-auto p-4 space-y-3 bg-muted/15"
-              >
-                {loadingMessages ? (
-                  <div className="h-full flex items-center justify-center">
-                    <Loader2 className="w-5 h-5 animate-spin text-primary" />
-                  </div>
-                ) : messages.length === 0 ? (
-                  <div className="h-full flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
-                    <LifeBuoy className="w-10 h-10 mb-2 opacity-30 text-primary" />
-                    <p className="text-sm font-medium text-foreground">No messages in this chat</p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Type below to send a reply to {activeThread.customerName}.
-                    </p>
-                  </div>
                 ) : (
-                  messages.map((m) => {
-                    const isMe = m.sender_role === 'admin';
-                    return (
-                      <div
-                        key={m.id}
-                        className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
-                      >
-                        <div
-                          className={`max-w-[75%] rounded-2xl px-3.5 py-2.5 text-xs shadow-xs break-words ${
-                            isMe
-                              ? 'bg-primary text-primary-foreground rounded-br-xs'
-                              : 'bg-card border border-border/40 text-foreground rounded-bl-xs'
-                          }`}
-                        >
-                          {m.message}
-                          {m.attachment_url && (
-                            <div className="mt-2">
-                              <AttachmentRenderer url={m.attachment_url} />
-                            </div>
-                          )}
-                        </div>
-                        <span className="text-[10px] text-muted-foreground mt-1 px-1">
-                          {format(new Date(m.created_at), 'h:mm a')}
-                        </span>
-                      </div>
-                    );
-                  })
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => changeStatus('open')}
+                    className="h-8 gap-1.5 text-xs text-blue-600 hover:text-blue-700 border-blue-500/30 hover:bg-blue-500/10"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> Reopen Ticket
+                  </Button>
                 )}
-                <div ref={messagesEndRef} />
+
+                <Select value={selectedTicket.status} onValueChange={changeStatus}>
+                  <SelectTrigger className="w-[110px] h-8 text-xs shrink-0">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STATUSES.filter(s => s !== 'all').map(s => (
+                      <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="mx-5 border-t border-border/30" />
+
+            {/* Metadata Badges */}
+            <div className="px-5 py-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="space-y-0.5">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground/50 font-medium flex items-center gap-1">
+                  <Layers className="w-3 h-3" /> Status
+                </p>
+                <StatusBadge status={selectedTicket.status} />
+              </div>
+              <div className="space-y-0.5">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground/50 font-medium flex items-center gap-1">
+                  <AlertTriangle className="w-3 h-3" /> Priority
+                </p>
+                <Badge variant="outline" className={`text-[10px] capitalize ${priorityColors[selectedTicket.priority]}`}>
+                  {selectedTicket.priority}
+                </Badge>
+              </div>
+              <div className="space-y-0.5">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground/50 font-medium flex items-center gap-1">
+                  <Tag className="w-3 h-3" /> Category
+                </p>
+                <Badge variant="secondary" className="text-[10px] truncate max-w-[130px]">{selectedTicket.category}</Badge>
+              </div>
+              <div className="space-y-0.5">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground/50 font-medium">Created</p>
+                <p className="text-[11px] text-muted-foreground">{formatDistanceToNow(new Date(selectedTicket.created_at), { addSuffix: true })}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* ── Customer Context & Recent Activity Card ── */}
+        <Card className="border-border/50 bg-muted/20">
+          <CardContent className="p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/30 pb-2.5">
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">
+                  {customerInitial}
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                    {customerName}
+                    {customerEmail && <span className="text-[10px] text-muted-foreground font-normal">({customerEmail})</span>}
+                  </p>
+                </div>
               </div>
 
-              {/* Attachment Preview */}
-              {attachment && (
-                <div className="px-3 py-1.5 bg-muted/50 border-t border-border/40 flex items-center justify-between text-xs">
-                  <span className="truncate max-w-[240px] text-muted-foreground">
-                    📎 {attachment.name}
+              <div className="flex items-center gap-3 text-xs">
+                {customerPhone && (
+                  <span className="flex items-center gap-1 text-muted-foreground font-mono text-[11px]">
+                    <Phone className="w-3 h-3 text-primary" /> {customerPhone}
                   </span>
-                  <button
-                    onClick={() => setAttachment(null)}
-                    className="text-muted-foreground hover:text-destructive"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
+                )}
+                {customerWallet !== null && (
+                  <span className="flex items-center gap-1 font-semibold text-foreground text-[11px] bg-background/80 px-2 py-0.5 rounded-md border border-border/40">
+                    <Wallet className="w-3 h-3 text-emerald-500" /> GHS {customerWallet.toFixed(2)}
+                  </span>
+                )}
+              </div>
+            </div>
 
-              {/* Footer Composer */}
-              <footer className="p-3 border-t border-border/40 bg-card/70 flex items-end gap-2">
+            {/* Recent Orders Overview */}
+            {customerOrders.length > 0 ? (
+              <div className="space-y-1.5">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 font-semibold flex items-center gap-1">
+                  <ShoppingCart className="w-3 h-3" /> Recent Orders by Customer
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {customerOrders.map(ord => (
+                    <div key={ord.id} className="p-2 rounded-lg bg-background border border-border/40 text-[11px] space-y-1 shadow-2xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono font-semibold text-primary">{ord.short_id}</span>
+                        <StatusBadge status={ord.status} />
+                      </div>
+                      <p className="text-muted-foreground truncate">{ord.network} {ord.bundle_size}</p>
+                      <p className="text-[10px] text-muted-foreground/60 font-mono">{ord.recipient_phone}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="text-[11px] text-muted-foreground/60 italic">No previous orders found for this customer account.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* ── Initial Message ── */}
+        <div className="flex items-start gap-3 pt-2">
+          <div className="shrink-0 w-8 h-8 rounded-full bg-muted flex items-center justify-center border border-border/50 shadow-sm">
+            <span className="text-[11px] font-bold text-muted-foreground">{customerInitial}</span>
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-xs font-semibold text-foreground">{customerName}</span>
+              <span className="text-[10px] text-muted-foreground/50">
+                {format(new Date(selectedTicket.created_at), 'dd MMM yyyy, h:mm a')}
+              </span>
+            </div>
+            <div className="rounded-2xl rounded-tl-sm px-4 py-3 bg-muted/80 border border-border/40 max-w-[90%] shadow-sm">
+              <p className="text-[13px] text-foreground whitespace-pre-wrap leading-relaxed">{selectedTicket.message}</p>
+            </div>
+          </div>
+        </div>
+
+        {/* ── Messages Thread ── */}
+        <div className="space-y-4">
+          {messagesLoading ? (
+            <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin text-primary" /></div>
+          ) : messages.length === 0 ? (
+            <p className="text-xs text-muted-foreground/50 text-center py-4">No replies yet</p>
+          ) : (
+            messages.map(m => {
+              const isAdmin = m.sender_role === 'admin';
+              const senderLabel = isAdmin ? 'You (Admin)' : customerName;
+              const avatarLetter = isAdmin ? 'A' : customerInitial;
+              return (
+                <div key={m.id} className="flex items-start gap-3">
+                  <div className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center shadow-sm ${
+                    isAdmin ? 'bg-blue-500/15 border border-blue-500/25' : 'bg-muted border border-border/50'
+                  }`}>
+                    <span className={`text-[11px] font-bold ${isAdmin ? 'text-blue-600 dark:text-blue-400' : 'text-muted-foreground'}`}>{avatarLetter}</span>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className={`text-xs font-semibold ${isAdmin ? 'text-primary' : 'text-foreground'}`}>{senderLabel}</span>
+                      <span className="text-[10px] text-muted-foreground/50">
+                        {format(new Date(m.created_at), 'h:mm a')}
+                      </span>
+                    </div>
+                    <div className={`rounded-2xl px-4 py-3 max-w-[90%] shadow-sm ${
+                      isAdmin ? 'rounded-tl-sm bg-blue-500/[0.08] border border-blue-500/15' : 'rounded-tl-sm bg-muted/80 border border-border/40'
+                    }`}>
+                      {m.attachment_url && (
+                        <div className="mb-2.5">
+                          <AttachmentRenderer url={m.attachment_url} />
+                        </div>
+                      )}
+                      {m.message && m.message !== '[Attachment]' && (
+                        <p className="text-[13px] text-foreground whitespace-pre-wrap leading-relaxed">{m.message}</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+          <div ref={messagesEndRef} />
+        </div>
+
+        {/* ── Reply Composer + Canned Responses ── */}
+        <Card className="overflow-hidden border-border/50 shadow-sm">
+          <CardContent className="p-0">
+            {/* Canned Responses Scroll Bar */}
+            <div className="px-3 pt-3 pb-2 border-b border-border/30 bg-muted/20">
+              <div className="flex items-center gap-1.5 mb-1.5">
+                <Sparkles className="w-3 h-3 text-primary" />
+                <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">Quick Replies</span>
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+                {CANNED_RESPONSES.map((res, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => applyCannedResponse(res.text)}
+                    className="shrink-0 px-2.5 py-1 rounded-full bg-background border border-border/60 hover:border-primary/50 text-[11px] font-medium text-foreground hover:bg-muted/50 transition-colors shadow-2xs"
+                  >
+                    {res.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {attachment && (
+              <div className="flex items-center gap-2.5 px-4 py-2 border-b border-border/30 bg-muted/30">
+                {attachment.type.startsWith('image/') ? (
+                  <ImageIcon className="w-4 h-4 text-muted-foreground shrink-0" />
+                ) : (
+                  <FileText className="w-4 h-4 text-muted-foreground shrink-0" />
+                )}
+                <span className="truncate text-foreground text-xs font-medium">{attachment.name}</span>
+                <span className="text-muted-foreground/50 text-[10px] shrink-0">
+                  ({(attachment.size / 1024).toFixed(0)} KB)
+                </span>
+                <button onClick={() => setAttachment(null)} className="ml-auto shrink-0 p-1 rounded-md hover:bg-muted transition-colors">
+                  <X className="w-3.5 h-3.5 text-muted-foreground" />
+                </button>
+              </div>
+            )}
+
+            <div className="p-3">
+              <Textarea
+                placeholder="Type your reply (or select a quick reply above)..."
+                value={replyText}
+                onChange={e => setReplyText(e.target.value)}
+                rows={3}
+                className="resize-none border-0 shadow-none focus-visible:ring-0 px-1 text-[13px]"
+                maxLength={2000}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendReply();
+                  }
+                }}
+              />
+            </div>
+
+            <div className="flex items-center justify-between px-3 pb-3">
+              <div className="flex items-center gap-1">
                 <input
-                  type="file"
                   ref={fileInputRef}
+                  type="file"
+                  accept=".png,.jpg,.jpeg,.webp,.pdf"
                   className="hidden"
-                  accept="image/*,application/pdf"
-                  onChange={(e) => {
-                    if (e.target.files?.[0]) setAttachment(e.target.files[0]);
-                  }}
+                  onChange={handleFileSelect}
                 />
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 text-muted-foreground/60 hover:text-muted-foreground"
                   onClick={() => fileInputRef.current?.click()}
-                  className="p-2 text-muted-foreground hover:text-foreground hover:bg-muted/60 rounded-full transition-colors"
+                  title="Attach file"
                 >
                   <Paperclip className="w-4 h-4" />
-                </button>
-                <textarea
-                  ref={textareaRef}
-                  value={replyText}
-                  onChange={(e) => setReplyText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSendMessage();
-                    }
-                  }}
-                  placeholder={`Reply to ${activeThread.customerName}...`}
-                  rows={1}
-                  className="flex-1 max-h-24 resize-none bg-muted/40 border border-border/40 rounded-xl px-3 py-2 text-xs focus:outline-hidden focus:ring-1 focus:ring-primary"
-                />
-                <button
-                  onClick={handleSendMessage}
-                  disabled={(!replyText.trim() && !attachment) || sending}
-                  className="p-2 bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40 rounded-full transition-colors"
-                >
-                  {sending ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Send className="w-4 h-4" />
-                  )}
-                </button>
-              </footer>
-            </>
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
-              <LifeBuoy className="w-12 h-12 mb-3 opacity-20 text-primary" />
-              <p className="text-sm font-semibold text-foreground">Select a conversation</p>
-              <p className="text-xs text-muted-foreground mt-1 max-w-xs">
-                Pick a customer thread from the left sidebar to read messages and reply.
-              </p>
+                </Button>
+              </div>
+              <Button
+                size="sm"
+                onClick={sendReply}
+                disabled={sending || (!replyText.trim() && !attachment)}
+                className="h-8 px-4 gap-1.5 text-xs"
+              >
+                {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                Send Reply
+              </Button>
             </div>
-          )}
-        </section>
+          </CardContent>
+        </Card>
       </div>
+    );
+  }
 
-      {/* Clear Chat History Dialog */}
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent className="max-w-[340px] rounded-2xl">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-base font-semibold">
-              Clear Conversation History?
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-xs text-muted-foreground">
-              This will clear this customer's messages from your admin view.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="flex-row gap-2 justify-end">
-            <AlertDialogCancel disabled={deleting} className="text-xs h-9 mt-0">
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleClearHistory}
-              disabled={deleting}
-              className="text-xs h-9 bg-destructive hover:bg-destructive/90 text-destructive-foreground"
-            >
-              {deleting ? 'Clearing...' : 'Clear'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+  // ─── Main Tickets Workspace ───
+  return (
+    <AdminLayout>
+      <div className="space-y-5">
+        <div className={selectedTicket ? 'hidden lg:block' : 'block'}>
+          <h1 className="text-xl lg:text-2xl font-display font-bold text-foreground">Support Tickets</h1>
+          <p className="text-xs text-muted-foreground mt-0.5">Manage customer support requests · {filtered.length} shown</p>
+        </div>
+
+        <div className="lg:grid lg:grid-cols-[minmax(320px,380px)_1fr] lg:gap-5 lg:items-start">
+          <div className={`${selectedTicket ? 'hidden lg:block' : 'block'} space-y-3 lg:sticky lg:top-24`}>
+            {/* Filters */}
+            <div className="flex flex-wrap gap-2 items-center">
+              <div className="relative w-full">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground z-10 pointer-events-none" />
+                <Input placeholder="Search tickets..." value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} className="pl-9 h-9 text-sm" />
+              </div>
+              <Select value={statusFilter} onValueChange={v => { setStatusFilter(v); setPage(1); }}>
+                <SelectTrigger className="flex-1 min-w-[100px] h-9 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {STATUSES.map(s => <SelectItem key={s} value={s} className="capitalize">{s === 'all' ? 'All Status' : s}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Select value={categoryFilter} onValueChange={v => { setCategoryFilter(v); setPage(1); }}>
+                <SelectTrigger className="flex-1 min-w-[130px] h-9 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {CATEGORIES.map(c => <SelectItem key={c} value={c}>{c === 'All' ? 'All Categories' : c}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Select value={priorityFilter} onValueChange={v => { setPriorityFilter(v); setPage(1); }}>
+                <SelectTrigger className="flex-1 min-w-[100px] h-9 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {PRIORITIES_FILTER.map(p => <SelectItem key={p} value={p} className="capitalize">{p === 'all' ? 'All Priority' : p}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <DateFilter datePreset={datePreset} onPresetChange={v => { setDatePreset(v); setPage(1); }} customDate={customDate} onCustomDateChange={setCustomDate} />
+              {(search || statusFilter !== 'all' || categoryFilter !== 'All' || priorityFilter !== 'all' || datePreset !== 'all') && (
+                <Button variant="ghost" size="sm" onClick={resetFilters} className="h-9 gap-1 text-xs">
+                  <X className="w-3 h-3" /> Reset
+                </Button>
+              )}
+            </div>
+
+            {loading ? (
+              <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+            ) : filtered.length === 0 ? (
+              <div className="text-center py-12 glass-card">
+                <LifeBuoy className="w-10 h-10 mx-auto text-muted-foreground/30 mb-3" />
+                <p className="text-sm font-medium text-muted-foreground">No support tickets found</p>
+              </div>
+            ) : (
+              <>
+                <div className="space-y-2 lg:max-h-[calc(100vh-20rem)] lg:overflow-y-auto lg:pr-1">
+                  {paged.map(t => {
+                    const active = selectedTicket?.id === t.id;
+                    return (
+                      <button 
+                        key={t.id} 
+                        onClick={() => openTicket(t)}
+                        className={`w-full text-left rounded-2xl border p-3.5 transition-colors ${active ? 'border-primary/40 bg-primary/5' : 'border-border/50 bg-card hover:bg-muted/40'}`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-semibold text-foreground truncate">{t.subject}</p>
+                          <StatusBadge status={t.status} />
+                        </div>
+                        <p className="text-xs text-muted-foreground line-clamp-1 mt-1">{t.message}</p>
+                        <div className="flex items-center gap-2 mt-2 text-[10px] text-muted-foreground/70">
+                          <span className="font-mono">{t.short_id}</span>
+                          <span className="truncate">{t.category}</span>
+                          <Badge variant="outline" className={`text-[9px] px-1.5 py-0 capitalize ${priorityColors[t.priority]}`}>{t.priority}</Badge>
+                          <span className="ml-auto shrink-0">{formatDistanceToNow(new Date(t.updated_at), { addSuffix: true })}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} />
+              </>
+            )}
+          </div>
+
+          <div className={selectedTicket ? 'block' : 'hidden lg:block'}>
+            {threadView ?? (
+              <div className="glass-card flex flex-col items-center justify-center text-center py-24 px-6">
+                <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center mb-4">
+                  <LifeBuoy className="w-6 h-6 text-primary" />
+                </div>
+                <p className="text-sm font-semibold text-foreground">Select a ticket</p>
+                <p className="text-xs text-muted-foreground mt-1 max-w-xs">Choose a ticket on the left to read the conversation and reply.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
     </AdminLayout>
   );
 }
