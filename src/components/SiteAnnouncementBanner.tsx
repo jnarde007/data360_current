@@ -8,7 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, AlertTriangle, AlertCircle, Info, X } from "lucide-react";
+import { CheckCircle2, AlertTriangle, AlertCircle, Info } from "lucide-react";
 
 interface AnnouncementData {
   enabled: boolean;
@@ -58,7 +58,7 @@ const isCheckoutOrPaymentRoute = (pathname: string): boolean => {
   );
 };
 
-// Create a fast, bulletproof version hash from notice content
+// Create a fast version hash from notice content
 const generateNoticeVersion = (title: string, message: string, type: string): string => {
   const str = `${title.trim()}_${message.trim()}_${type.trim()}`;
   let hash = 0;
@@ -92,13 +92,11 @@ export const SiteAnnouncementBanner: React.FC = () => {
   const [data, setData] = useState<AnnouncementData | null>(null);
   const [isOpen, setIsOpen] = useState(false);
 
-  // In-memory ref to ensure once dismissed, internal navigation NEVER pops it up again
   const dismissedInSessionRef = useRef<boolean>(false);
   const lastBackgroundedAtRef = useRef<number>(0);
 
   const fetchAnnouncement = useCallback(async () => {
     try {
-      // Query ONLY key, value (safe across all client roles without permission errors)
       const { data: rows, error } = await supabase
         .from("platform_settings")
         .select("key, value")
@@ -123,7 +121,6 @@ export const SiteAnnouncementBanner: React.FC = () => {
       const title = (map.announcement_title || "").trim();
       const message = (map.announcement_message || "").trim();
 
-      // Normalize notice style
       const rawType = (map.announcement_type || "active").toLowerCase();
       let type: AnnouncementData["type"] = "active";
       if (rawType.includes("urgent") || rawType.includes("destructive") || rawType.includes("error")) {
@@ -151,7 +148,6 @@ export const SiteAnnouncementBanner: React.FC = () => {
 
       setData(announcementData);
 
-      // Route checks
       const onHiddenRoute = isHiddenRoute(location.pathname);
       const onCheckout = isCheckoutOrPaymentRoute(location.pathname);
       const standalone = isPWA();
@@ -160,7 +156,6 @@ export const SiteAnnouncementBanner: React.FC = () => {
         return;
       }
 
-      // Check session dismissal
       const sessionKey = `data360_notice_dismissed_${version}`;
       const wasDismissedInSession = Boolean(sessionStorage.getItem(sessionKey));
 
@@ -177,7 +172,6 @@ export const SiteAnnouncementBanner: React.FC = () => {
     fetchAnnouncement();
   }, [fetchAnnouncement]);
 
-  // Handle PWA foreground / background detection
   useEffect(() => {
     if (!isPWA()) return;
 
@@ -187,7 +181,6 @@ export const SiteAnnouncementBanner: React.FC = () => {
       } else if (document.visibilityState === "visible") {
         const timeAway = Date.now() - lastBackgroundedAtRef.current;
 
-        // If backgrounded for > 15 seconds, allow showing on return
         if (lastBackgroundedAtRef.current > 0 && timeAway > 15000) {
           dismissedInSessionRef.current = false;
 
@@ -215,7 +208,6 @@ export const SiteAnnouncementBanner: React.FC = () => {
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, [data, location.pathname]);
 
-  // Hide if navigating into hidden routes
   useEffect(() => {
     if (isHiddenRoute(location.pathname) && isOpen) {
       setIsOpen(false);
@@ -231,7 +223,7 @@ export const SiteAnnouncementBanner: React.FC = () => {
         const sessionKey = `data360_notice_dismissed_${data.version}`;
         sessionStorage.setItem(sessionKey, "true");
       } catch {
-        // Ignore storage quota
+        // Ignore
       }
     }
   };
@@ -240,7 +232,6 @@ export const SiteAnnouncementBanner: React.FC = () => {
     return null;
   }
 
-  // Theme styling based on Notice Style in Platform Settings
   const getTheme = () => {
     switch (data.type) {
       case "urgent":
@@ -287,21 +278,11 @@ export const SiteAnnouncementBanner: React.FC = () => {
     <Dialog open={isOpen} onOpenChange={(open) => (!open ? handleDismiss() : setIsOpen(true))}>
       <DialogContent
         className="w-[calc(100%-2rem)] max-w-md p-6 rounded-2xl border bg-card text-card-foreground shadow-2xl transition-all duration-200"
-        hideDefaultClose
       >
-        {/* Rounded close button */}
-        <button
-          onClick={handleDismiss}
-          aria-label="Close notification"
-          className="absolute right-4 top-4 rounded-full p-2 text-muted-foreground/80 hover:text-foreground hover:bg-muted/80 transition-colors focus:outline-none focus:ring-2 focus:ring-primary/20"
-        >
-          <X className="w-4 h-4" />
-        </button>
-
         <DialogHeader className="p-0 text-left space-y-0">
-          <div className="flex items-center gap-3.5 pr-8">
+          <div className="flex items-start gap-3.5 pr-8">
             <div
-              className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${theme.iconBoxClass}`}
+              className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border mt-0.5 ${theme.iconBoxClass}`}
             >
               <theme.Icon className="w-5 h-5" />
             </div>
@@ -312,7 +293,7 @@ export const SiteAnnouncementBanner: React.FC = () => {
               >
                 {theme.badgeText}
               </span>
-              <DialogTitle className="text-lg font-bold leading-tight tracking-tight text-foreground truncate">
+              <DialogTitle className="text-base sm:text-lg font-bold leading-snug text-foreground break-words">
                 {displayTitle}
               </DialogTitle>
             </div>
