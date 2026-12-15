@@ -49,13 +49,13 @@ export function SiteAnnouncementBanner() {
       if (rows) {
         const rowMap = new Map(rows.map((r) => [r.key, r.value]));
         const isEnabled = rowMap.get("announcement_enabled") === "true";
-        const title = rowMap.get("announcement_title") || "Important Notice";
+        const title = rowMap.get("announcement_title") || "Service Notice";
         const message = rowMap.get("announcement_message") || "";
         const type = (rowMap.get("announcement_type") as any) || "warning";
 
         setData({ enabled: isEnabled, title, message, type });
 
-        // Show modal once per session per unique announcement
+        // Show once per session for this specific announcement message
         if (isEnabled && message) {
           const sessionKey = "dismissed_announcement_" + message.slice(0, 32);
           const alreadyDismissed = sessionStorage.getItem(sessionKey) === "true";
@@ -89,54 +89,77 @@ export function SiteAnnouncementBanner() {
     return null;
   }
 
+  // Dynamic theme based on announcement severity
   const getTheme = () => {
     switch (data.type) {
       case "destructive":
         return {
-          icon: <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />,
-          badge: "bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30",
-          button: "bg-rose-600 hover:bg-rose-700 text-white",
+          categoryLabel: "Maintenance Alert",
+          iconBg: "bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/25",
+          badge: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20",
+          icon: <AlertCircle className="w-6 h-6 text-rose-600 dark:text-rose-400" />,
+          button: "bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/20",
         };
       case "info":
         return {
-          icon: <Info className="w-5 h-5 text-sky-500 shrink-0" />,
-          badge: "bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/30",
-          button: "bg-sky-600 hover:bg-sky-700 text-white",
+          categoryLabel: "Announcement",
+          iconBg: "bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/25",
+          badge: "bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20",
+          icon: <Info className="w-6 h-6 text-sky-600 dark:text-sky-400" />,
+          button: "bg-sky-600 hover:bg-sky-700 text-white shadow-sky-600/20",
         };
       case "warning":
       default:
         return {
-          icon: <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0" />,
-          badge: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30",
-          button: "bg-amber-600 hover:bg-amber-700 text-white",
+          categoryLabel: "Service Update",
+          iconBg: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25",
+          badge: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20",
+          icon: <AlertTriangle className="w-6 h-6 text-amber-600 dark:text-amber-400" />,
+          button: "bg-amber-600 hover:bg-amber-700 text-white shadow-amber-600/20",
         };
     }
   };
 
   const theme = getTheme();
+  const cleanTitle = (data.title || theme.categoryLabel).replace(/[:\s]+$/, "");
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) handleDismiss(); }}>
-      <DialogContent className="max-w-md w-[92vw] rounded-2xl p-5 sm:p-6 shadow-2xl border border-border/60 bg-card text-card-foreground">
-        <DialogHeader className="text-left space-y-2.5">
-          <div className="flex items-center gap-2">
-            <span className={"inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold tracking-wide uppercase " + theme.badge}>
-              {theme.icon}
-              {data.title || "NOTICE"}
+      <DialogContent className="max-w-[420px] w-[92vw] rounded-2xl p-6 shadow-2xl border border-border/60 bg-card text-card-foreground">
+        <DialogHeader className="text-left space-y-3">
+          {/* Category pill */}
+          <div className="flex items-center justify-between">
+            <span className={"inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold tracking-wide uppercase " + theme.badge}>
+              {theme.categoryLabel}
             </span>
           </div>
-          <DialogTitle className="text-lg font-bold tracking-tight text-foreground pt-1">
-            {data.title || "Important Announcement"}
-          </DialogTitle>
-          <DialogDescription className="text-sm text-muted-foreground whitespace-pre-wrap leading-relaxed pt-1">
-            {data.message}
+
+          {/* Icon + Title block */}
+          <div className="flex items-start gap-3.5 pt-1">
+            <div className={"w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-sm " + theme.iconBg}>
+              {theme.icon}
+            </div>
+            <div className="space-y-1">
+              <DialogTitle className="text-lg font-bold tracking-tight text-foreground leading-snug">
+                {cleanTitle}
+              </DialogTitle>
+              <p className="text-xs text-muted-foreground">Official DATA360 notice</p>
+            </div>
+          </div>
+
+          {/* Message container - adaptive to any admin format (paragraphs, maintenance text, bullet lists) */}
+          <DialogDescription asChild>
+            <div className="mt-3 bg-muted/40 dark:bg-muted/20 rounded-xl p-4 border border-border/40 text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap break-words max-h-[45vh] overflow-y-auto">
+              {data.message}
+            </div>
           </DialogDescription>
         </DialogHeader>
 
-        <div className="pt-4 flex justify-end">
+        {/* Full-width action button */}
+        <div className="pt-2">
           <Button
             onClick={handleDismiss}
-            className={"w-full sm:w-auto font-medium rounded-xl h-11 px-6 " + theme.button}
+            className={"w-full font-semibold rounded-xl h-11 text-sm shadow-md transition-all active:scale-[0.99] " + theme.button}
           >
             Got it, thanks
           </Button>
