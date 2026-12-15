@@ -1,4 +1,4 @@
-ï»¿import { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useTheme } from '@/contexts/ThemeContext';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -133,7 +133,7 @@ export default function LandingPage() {
               </span>
               <div className="text-left">
                 <div className="text-xs font-semibold text-foreground">Contact & Community</div>
-                <div className="text-[11px] text-muted-foreground">Support online Â· Active WhatsApp community</div>
+                <div className="text-[11px] text-muted-foreground">Support online · Active WhatsApp community</div>
               </div>
             </div>
 
@@ -148,7 +148,7 @@ export default function LandingPage() {
           </div>
 
           <div className="text-[11px] text-muted-foreground">
-            Â© {new Date().getFullYear()} DATA360. All rights reserved.
+            © {new Date().getFullYear()} DATA360. All rights reserved.
           </div>
         </div>
       </footer>

@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -12,9 +12,20 @@ import { validateEmail, validatePhone, validatePassword } from '@/lib/validation
 import { toast as sonnerToast } from 'sonner';
 
 export default function CustomerAuthPage() {
+    const location = useLocation();
   const [searchParams] = useSearchParams();
   const refCode = searchParams.get('ref') || '';
-  const [tab, setTab] = useState(refCode ? 'signup' : 'login');
+  const isSignupRoute = location.pathname === '/signup' || location.pathname === '/register' || searchParams.get('tab') === 'signup' || Boolean(refCode);
+  const [tab, setTab] = useState(isSignupRoute ? 'signup' : 'login');
+
+  // Keep tab in sync if route changes
+  useEffect(() => {
+    if (location.pathname === '/signup' || location.pathname === '/register' || searchParams.get('tab') === 'signup' || searchParams.get('ref')) {
+      setTab('signup');
+    } else if (location.pathname === '/login') {
+      setTab('login');
+    }
+  }, [location.pathname, searchParams]);
   const [signupResult, setSignupResult] = useState<{ email: string; needsVerification: boolean; userId?: string } | null>(null);
 
   // Post-signup: Verification required
@@ -80,14 +91,14 @@ export default function CustomerAuthPage() {
 
   return (
     <div className="min-h-dvh w-full flex flex-col sm:items-center sm:justify-center bg-[#2563EB] sm:bg-slate-900/40 sm:dark:bg-slate-950/80 sm:p-6 sm:py-12">
-      {/* ── MOBILE BLUE HEADER (Takes ~1/3 of the phone screen, ONLY 'Sign In') ── */}
+      {/* -- MOBILE BLUE HEADER (Takes ~1/3 of the phone screen, ONLY 'Sign In') -- */}
       <header className="sm:hidden min-h-[20vh] max-h-[160px] flex flex-col justify-end items-center pb-5 pt-8 px-6 bg-gradient-to-b from-blue-700 via-blue-600 to-[#2563EB] text-white">
         <h1 className="text-3xl font-extrabold tracking-tight drop-shadow-sm">
           {tab === 'login' ? 'Sign In' : 'Create Account'}
         </h1>
       </header>
 
-      {/* ── WHITE CARD CONTAINER (Mobile: Fills all remaining space to bottom; Desktop: Centered elevated card) ── */}
+      {/* -- WHITE CARD CONTAINER (Mobile: Fills all remaining space to bottom; Desktop: Centered elevated card) -- */}
       <main className="flex-1 w-full bg-card rounded-t-[32px] sm:rounded-[28px] sm:max-w-md sm:flex-initial sm:border sm:border-border/60 sm:shadow-2xl px-6 pt-7 pb-16 sm:p-8 flex flex-col justify-between">
         <div className="w-full">
           {/* Desktop Logo (Centered Square) */}
@@ -256,7 +267,7 @@ function LoginForm({ onSwitchToSignup }: { onSwitchToSignup: () => void }) {
         <div className="relative">
           <Input
             type={showPw ? 'text' : 'password'}
-            placeholder="••••••••"
+            placeholder="��������"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className="h-11 rounded-xl bg-background border-border pr-11"

@@ -1,4 +1,4 @@
-﻿import { Toaster } from "@/components/ui/toaster";
+import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
@@ -90,6 +90,7 @@ const App = () => (
               <Route path="/auth" element={<CustomerAuthPage />} />
               <Route path="/login" element={<CustomerAuthPage />} />
               <Route path="/signup" element={<CustomerAuthPage />} />
+              <Route path="/register" element={<CustomerAuthPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/verify-email" element={<VerifyEmailPage />} />
               <Route path="/install" element={<InstallPage />} />
