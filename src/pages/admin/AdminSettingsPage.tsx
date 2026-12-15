@@ -5,16 +5,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
-import { Eye, EyeOff, Loader2, Lock, ShieldCheck, Mail, Megaphone } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Lock, ShieldCheck, Mail, Send, ExternalLink, Megaphone } from 'lucide-react';
 import { APP_BUILD_TIME, APP_VERSION_LABEL } from '@/lib/app-version';
 import { DiagnosticsApprovalCard } from '@/components/admin/DiagnosticsApprovalCard';
 
@@ -57,6 +51,7 @@ export default function AdminSettingsPage() {
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -119,9 +114,8 @@ export default function AdminSettingsPage() {
       if (error) throw error;
       setCurrentPassword(''); setNewPassword(''); setConfirmPassword('');
       toast({ title: 'Password changed successfully', description: 'Your password has been updated.', variant: 'success' });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Something went wrong.';
-      toast({ title: 'Password change failed', description: msg, variant: 'destructive' });
+    } catch (err: any) {
+      toast({ title: 'Password change failed', description: err?.message || 'Something went wrong. Please try again.', variant: 'destructive' });
     } finally {
       setChangingPassword(false);
     }
@@ -157,47 +151,81 @@ export default function AdminSettingsPage() {
   }
 
   const titleLength = (settings.announcement_title || '').length;
-  const isTitleMax = titleLength >= 60;
 
   return (
     <AdminLayout>
-      <div className="space-y-6 max-w-4xl pb-16">
+      <div className="max-w-4xl mx-auto space-y-8">
         <div>
-          <h1 className="text-2xl font-bold font-display text-foreground">Platform Settings</h1>
-          <p className="text-sm text-muted-foreground mt-1">Configure global application parameters and system defaults.</p>
+          <h1 className="text-2xl font-display font-bold text-foreground">Platform Settings</h1>
+          <p className="text-sm text-muted-foreground mt-1">Configure global application settings and preferences.</p>
+        </div>
+
+        {/* Customer Access Control */}
+        <div className="glass-card glow-border p-5 space-y-5">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-primary" />
+            <h2 className="text-lg font-display font-semibold text-foreground">Customer Access Control</h2>
+          </div>
+          <p className="text-xs text-muted-foreground">Control how new customers register and access the platform.</p>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <Label className="text-sm font-medium">Require Email Verification</Label>
+                <p className="text-xs text-muted-foreground">Customers must verify their email address before logging in.</p>
+              </div>
+              <Switch
+                checked={settings.require_email_verification === 'true'}
+                onCheckedChange={checked => toggleAndSave('require_email_verification', checked)}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <Label className="text-sm font-medium">Require Admin Approval</Label>
+                <p className="text-xs text-muted-foreground">New accounts remain pending until an admin approves them.</p>
+              </div>
+              <Switch
+                checked={settings.require_admin_approval === 'true'}
+                onCheckedChange={checked => toggleAndSave('require_admin_approval', checked)}
+              />
+            </div>
+          </div>
         </div>
 
         {/* Service Notice Modal Settings */}
         <div className="glass-card glow-border p-5 space-y-5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Megaphone className="w-5 h-5 text-primary" />
-              <h2 className="text-lg font-display font-semibold text-foreground">Service Notice Modal</h2>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground font-medium">
-                {settings.announcement_enabled === 'true' ? 'Active' : 'Disabled'}
-              </span>
-              <Switch
-                checked={settings.announcement_enabled === 'true'}
-                onCheckedChange={(checked) => toggleAndSave('announcement_enabled', checked)}
-              />
-            </div>
+          <div className="flex items-center gap-2">
+            <Megaphone className="w-5 h-5 text-primary" />
+            <h2 className="text-lg font-display font-semibold text-foreground">Service Notice Modal</h2>
           </div>
           <p className="text-xs text-muted-foreground">
-            Display a clean modal notice for system alerts, network availability, or maintenance updates.
+            Configure the modal dialog shown to visitors and PWA users upon arrival.
           </p>
 
-          <div className="grid grid-cols-1 gap-4 pt-2">
-            {/* Notice Style */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <Label className="text-sm font-medium">Enable Service Notice</Label>
+                <p className="text-xs text-muted-foreground">
+                  When enabled, visitors will see the notice popup dialog once per session.
+                </p>
+              </div>
+              <Switch
+                checked={settings.announcement_enabled === 'true'}
+                onCheckedChange={checked => updateSetting('announcement_enabled', checked ? 'true' : 'false')}
+              />
+            </div>
+
             <div>
-              <Label className="text-xs font-medium">Notice Style</Label>
+              <Label className="text-sm font-medium">Notice Style</Label>
+              <p className="text-xs text-muted-foreground mb-1.5">
+                Controls the pill badge label, icon, and button color in the service notice popup.
+              </p>
               <Select
                 value={settings.announcement_type || 'active'}
-                onValueChange={(val) => updateSetting('announcement_type', val)}
+                onValueChange={val => updateSetting('announcement_type', val)}
               >
-                <SelectTrigger className="mt-1.5">
-                  <SelectValue placeholder="Select style" />
+                <SelectTrigger className="mt-1">
+                  <SelectValue placeholder="Select notice style" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="active">Active / Open (Green — Service Active)</SelectItem>
@@ -206,123 +234,75 @@ export default function AdminSettingsPage() {
                   <SelectItem value="urgent">Urgent (Red — Maintenance / Downtime)</SelectItem>
                 </SelectContent>
               </Select>
-              <p className="text-[11px] text-muted-foreground mt-1">
-                Controls the badge label, icon, and button color in the popup dialog.
-              </p>
             </div>
 
-            {/* Announcement Title with 60-char counter and limit */}
             <div>
               <div className="flex items-center justify-between">
-                <Label className="text-xs font-medium text-foreground">Notice Heading / Title</Label>
-                <span className={`text-[11px] font-mono ${isTitleMax ? 'text-destructive font-bold' : 'text-muted-foreground'}`}>
-                  {titleLength} / 60
+                <Label className="text-sm font-medium">Announcement Title</Label>
+                <span className={`text-xs ${titleLength >= 60 ? 'text-destructive font-semibold' : titleLength >= 50 ? 'text-amber-500' : 'text-muted-foreground'}`}>
+                  {titleLength}/60 characters
                 </span>
               </div>
               <Input
-                value={settings.announcement_title}
-                onChange={(e) => updateSetting('announcement_title', e.target.value)}
-                placeholder="e.g. Delivery is instant across all networks"
+                value={settings.announcement_title || ''}
                 maxLength={60}
-                className={`mt-1.5 ${isTitleMax ? 'border-destructive focus-visible:ring-destructive' : ''}`}
+                onChange={e => updateSetting('announcement_title', e.target.value)}
+                placeholder="e.g. Delivery is instant across all networks"
+                className="mt-1"
               />
-              {isTitleMax ? (
-                <p className="text-[11px] text-destructive mt-1 font-medium">
-                  Maximum 60 characters reached. Short titles display cleanly on mobile screens.
-                </p>
-              ) : (
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  Keep it concise (max 60 characters). Defaults to "Service Update" if blank.
-                </p>
-              )}
-            </div>
-
-            {/* Announcement Message */}
-            <div>
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-medium text-foreground">Notice Message</Label>
-                <span className="text-[11px] font-mono text-muted-foreground">
-                  {(settings.announcement_message || '').length} characters
-                </span>
-              </div>
-              <Textarea
-                value={settings.announcement_message}
-                onChange={(e) => updateSetting('announcement_message', e.target.value)}
-                placeholder="We are open. All services are available:&#10;• MTN Data&#10;• Telecel Data"
-                rows={5}
-                className="mt-1.5 font-sans"
-              />
-              <p className="text-[11px] text-muted-foreground mt-1">
-                Supports bullet points (•) and line breaks. Will pop up cleanly once per visit.
+              <p className="text-xs text-muted-foreground mt-1">
+                Shown as the main heading beneath the badge. Maximum 60 characters.
               </p>
             </div>
-          </div>
-        </div>
 
-        {/* Customer Access Control */}
-        <div className="glass-card glow-border p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-primary" />
-            <h2 className="text-lg font-display font-semibold text-foreground">Customer Access Control</h2>
-          </div>
-          <p className="text-xs text-muted-foreground">Control requirements for customer registration and account access.</p>
-          <div className="space-y-3">
-            <div className="flex items-start justify-between gap-4 rounded-lg border border-border p-4">
-              <div>
-                <p className="text-sm font-semibold text-foreground">Require Email Verification</p>
-                <p className="text-xs text-muted-foreground mt-0.5">Customers must verify their email before logging in.</p>
-              </div>
-              <Switch
-                checked={settings.require_email_verification === 'true'}
-                onCheckedChange={(checked) => toggleAndSave('require_email_verification', checked)}
+            <div>
+              <Label className="text-sm font-medium">Announcement Message</Label>
+              <Textarea
+                value={settings.announcement_message || ''}
+                onChange={e => updateSetting('announcement_message', e.target.value)}
+                placeholder="We are open... All services are available:&#10;• MTN Data&#10;• Telecel Data&#10;• AirtelTigo Data&#10;• MTN AFA Registration"
+                rows={4}
+                className="mt-1 font-mono text-xs"
               />
-            </div>
-            <div className="flex items-start justify-between gap-4 rounded-lg border border-border p-4">
-              <div>
-                <p className="text-sm font-semibold text-foreground">Require Admin Approval</p>
-                <p className="text-xs text-muted-foreground mt-0.5">New signups remain pending until an admin approves them.</p>
-              </div>
-              <Switch
-                checked={settings.require_admin_approval === 'true'}
-                onCheckedChange={(checked) => toggleAndSave('require_admin_approval', checked)}
-              />
+              <p className="text-xs text-muted-foreground mt-1">
+                The body of your notice. Bullet points (•) will be formatted onto clean individual lines in the popup.
+              </p>
             </div>
           </div>
         </div>
 
         {/* Email Notifications */}
-        <div className="glass-card glow-border p-5 space-y-4">
+        <div className="glass-card glow-border p-5 space-y-5">
           <div className="flex items-center gap-2">
             <Mail className="w-5 h-5 text-primary" />
             <h2 className="text-lg font-display font-semibold text-foreground">Email Notifications</h2>
           </div>
           <p className="text-xs text-muted-foreground">Configure automated emails sent to customers.</p>
-          <div className="space-y-3">
-            <div className="flex items-start justify-between gap-4 rounded-lg border border-border p-4">
-              <div className="flex items-start gap-3">
-                <Mail className="w-5 h-5 text-primary mt-0.5 shrink-0" />
-                <div>
-                  <p className="text-sm font-semibold text-foreground">Account Approved</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Send an email when an admin approves a customer account.</p>
-                </div>
-              </div>
-              <Switch
-                checked={settings.send_email_on_approval === 'true'}
-                onCheckedChange={(checked) => toggleAndSave('send_email_on_approval', checked)}
-              />
+          <div className="space-y-4">
+            <div>
+              <Label>Sender Email Address</Label>
+              <Input value={settings.notification_sender_email} onChange={e => updateSetting('notification_sender_email', e.target.value)} placeholder="notifications@yourdomain.com" className="mt-1" />
+              <p className="text-xs text-muted-foreground mt-1">Must be a verified sender domain in your transactional email service.</p>
             </div>
-            <div className="flex items-start justify-between gap-4 rounded-lg border border-border p-4">
-              <div className="flex items-start gap-3">
-                <Mail className="w-5 h-5 text-primary mt-0.5 shrink-0" />
+            <div>
+              <Label>Sender Display Name</Label>
+              <Input value={settings.notification_sender_name} onChange={e => updateSetting('notification_sender_name', e.target.value)} placeholder="DATA360" className="mt-1" />
+            </div>
+            <div className="border-t border-border/50 pt-4 space-y-4">
+              <div className="flex items-center justify-between gap-4">
                 <div>
-                  <p className="text-sm font-semibold text-foreground">Email Verified</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Send a confirmation email when a customer's email is successfully verified.</p>
+                  <Label className="text-sm font-medium">Send Account Approval Email</Label>
+                  <p className="text-xs text-muted-foreground">Notify customers when their account is approved by an admin.</p>
                 </div>
+                <Switch checked={settings.send_email_on_approval === 'true'} onCheckedChange={checked => toggleAndSave('send_email_on_approval', checked)} />
               </div>
-              <Switch
-                checked={settings.send_email_on_verification === 'true'}
-                onCheckedChange={(checked) => toggleAndSave('send_email_on_verification', checked)}
-              />
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <Label className="text-sm font-medium">Send Verification Email</Label>
+                  <p className="text-xs text-muted-foreground">Send an email verification link upon registration.</p>
+                </div>
+                <Switch checked={settings.send_email_on_verification === 'true'} onCheckedChange={checked => toggleAndSave('send_email_on_verification', checked)} />
+              </div>
             </div>
           </div>
         </div>
