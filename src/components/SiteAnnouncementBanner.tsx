@@ -1,7 +1,7 @@
 ﻿import { useState, useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { AlertTriangle, Info, AlertCircle, X, ChevronRight } from "lucide-react";
+import { AlertTriangle, Info, AlertCircle } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -9,6 +9,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 
 interface AnnouncementData {
   enabled: boolean;
@@ -19,15 +20,13 @@ interface AnnouncementData {
 
 export function SiteAnnouncementBanner() {
   const location = useLocation();
-
   const [data, setData] = useState<AnnouncementData>({
     enabled: false,
     title: "",
     message: "",
     type: "warning",
   });
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
     fetchAnnouncement();
@@ -49,19 +48,36 @@ export function SiteAnnouncementBanner() {
 
       if (rows) {
         const rowMap = new Map(rows.map((r) => [r.key, r.value]));
-        setData({
-          enabled: rowMap.get("announcement_enabled") === "true",
-          title: rowMap.get("announcement_title") || "NOTICE",
-          message: rowMap.get("announcement_message") || "",
-          type: (rowMap.get("announcement_type") as any) || "warning",
-        });
+        const isEnabled = rowMap.get("announcement_enabled") === "true";
+        const title = rowMap.get("announcement_title") || "Important Notice";
+        const message = rowMap.get("announcement_message") || "";
+        const type = (rowMap.get("announcement_type") as any) || "warning";
+
+        setData({ enabled: isEnabled, title, message, type });
+
+        // Show modal once per session per unique announcement
+        if (isEnabled && message) {
+          const sessionKey = "dismissed_announcement_" + message.slice(0, 32);
+          const alreadyDismissed = sessionStorage.getItem(sessionKey) === "true";
+          if (!alreadyDismissed) {
+            setIsOpen(true);
+          }
+        }
       }
     } catch (err) {
       console.error("Failed to fetch announcement:", err);
     }
   };
 
-  // Suppress banner on all auth pages (login, signup, reset-password, verify-email), admin, and support
+  const handleDismiss = () => {
+    if (data.message) {
+      const sessionKey = "dismissed_announcement_" + data.message.slice(0, 32);
+      sessionStorage.setItem(sessionKey, "true");
+    }
+    setIsOpen(false);
+  };
+
+  // Suppress completely on auth, admin, and support routes
   const isHiddenRoute =
     location.pathname.startsWith("/admin") ||
     location.pathname.startsWith("/support") ||
@@ -69,34 +85,30 @@ export function SiteAnnouncementBanner() {
       (path) => location.pathname === path || location.pathname.startsWith(path + "/")
     );
 
-  if (isHiddenRoute || !data.enabled || !data.message || dismissed) {
+  if (isHiddenRoute || !data.enabled || !data.message) {
     return null;
   }
 
-  // Solid, crisp backgrounds with NO backdrop-blur to eliminate iPhone iOS Safari blur glitches
   const getTheme = () => {
     switch (data.type) {
       case "destructive":
         return {
-          banner: "bg-[#991B1B] text-white border-b border-rose-950/40 transform-gpu [transform:translateZ(0)] antialiased",
-          badge: "bg-rose-950 text-white font-bold",
-          action: "text-rose-200",
-          icon: <AlertCircle className="w-3.5 h-3.5 shrink-0 text-white" />,
+          icon: <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />,
+          badge: "bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30",
+          button: "bg-rose-600 hover:bg-rose-700 text-white",
         };
       case "info":
         return {
-          banner: "bg-[#0369A1] text-white border-b border-sky-950/40 transform-gpu [transform:translateZ(0)] antialiased",
-          badge: "bg-sky-950 text-white font-bold",
-          action: "text-sky-200",
-          icon: <Info className="w-3.5 h-3.5 shrink-0 text-white" />,
+          icon: <Info className="w-5 h-5 text-sky-500 shrink-0" />,
+          badge: "bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/30",
+          button: "bg-sky-600 hover:bg-sky-700 text-white",
         };
       case "warning":
       default:
         return {
-          banner: "bg-[#D97706] text-white border-b border-amber-950/40 transform-gpu [transform:translateZ(0)] antialiased",
-          badge: "bg-amber-950 text-amber-100 font-bold",
-          action: "text-amber-100",
-          icon: <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-white" />,
+          icon: <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0" />,
+          badge: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30",
+          button: "bg-amber-600 hover:bg-amber-700 text-white",
         };
     }
   };
@@ -104,84 +116,33 @@ export function SiteAnnouncementBanner() {
   const theme = getTheme();
 
   return (
-    <>
-      <div
-        className={"relative z-30 flex items-center h-9 sm:h-10 px-3 text-xs select-none transition-all duration-200 shadow-sm " + theme.banner}
-        title="Tap or click to read full announcement"
-      >
-        <div className="flex items-center justify-between gap-2.5 w-full">
-          {/* Left badge */}
-          <div 
-            onClick={() => setIsDialogOpen(true)}
-            className="flex items-center gap-1.5 shrink-0 font-bold z-10 cursor-pointer pr-1"
-          >
-            {theme.icon}
-            <span className={"text-[10px] tracking-wide uppercase px-2 py-0.5 rounded-full " + theme.badge}>
-              {data.title || "UPDATE"}
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) handleDismiss(); }}>
+      <DialogContent className="max-w-md w-[92vw] rounded-2xl p-5 sm:p-6 shadow-2xl border border-border/60 bg-card text-card-foreground">
+        <DialogHeader className="text-left space-y-2.5">
+          <div className="flex items-center gap-2">
+            <span className={"inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold tracking-wide uppercase " + theme.badge}>
+              {theme.icon}
+              {data.title || "NOTICE"}
             </span>
           </div>
+          <DialogTitle className="text-lg font-bold tracking-tight text-foreground pt-1">
+            {data.title || "Important Announcement"}
+          </DialogTitle>
+          <DialogDescription className="text-sm text-muted-foreground whitespace-pre-wrap leading-relaxed pt-1">
+            {data.message}
+          </DialogDescription>
+        </DialogHeader>
 
-          {/* Scrolling Marquee on BOTH PC and Phone */}
-          <div 
-            onClick={() => setIsDialogOpen(true)}
-            className="flex-1 overflow-hidden relative whitespace-nowrap cursor-pointer"
+        <div className="pt-4 flex justify-end">
+          <Button
+            onClick={handleDismiss}
+            className={"w-full sm:w-auto font-medium rounded-xl h-11 px-6 " + theme.button}
           >
-            <div className="animate-ticker-marquee font-medium text-xs sm:text-[13px] inline-flex items-center">
-              {/* Half 1 */}
-              <span className="inline-flex items-center">
-                <span>{data.message}</span>
-                <span className="mx-8 opacity-40">•</span>
-                <span>{data.message}</span>
-                <span className="mx-8 opacity-40">•</span>
-              </span>
-              {/* Half 2 (seamless duplicate for infinite continuous scroll) */}
-              <span className="inline-flex items-center" aria-hidden="true">
-                <span>{data.message}</span>
-                <span className="mx-8 opacity-40">•</span>
-                <span>{data.message}</span>
-                <span className="mx-8 opacity-40">•</span>
-              </span>
-            </div>
-          </div>
-
-          {/* Right helper text on PC */}
-          <div 
-            onClick={() => setIsDialogOpen(true)}
-            className="hidden sm:block text-[10px] uppercase font-semibold opacity-85 shrink-0 cursor-pointer pl-2 hover:opacity-100"
-          >
-            Tap for details
-          </div>
-
-          {/* Dismiss button */}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setDismissed(true);
-            }}
-            className="shrink-0 p-1 -mr-1 rounded-md opacity-75 hover:opacity-100 transition-opacity"
-            aria-label="Dismiss banner"
-            title="Dismiss notice"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
+            Got it, thanks
+          </Button>
         </div>
-      </div>
-
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              {theme.icon}
-              <span>{data.title || "Announcement"}</span>
-            </DialogTitle>
-            <DialogDescription className="text-foreground whitespace-pre-wrap leading-relaxed pt-2 text-sm">
-              {data.message}
-            </DialogDescription>
-          </DialogHeader>
-        </DialogContent>
-      </Dialog>
-    </>
+      </DialogContent>
+    </Dialog>
   );
 }
 
