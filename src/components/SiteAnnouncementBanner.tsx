@@ -1,4 +1,5 @@
-ï»¿import React, { useEffect, useState, useCallback, useMemo } from "react";
+import { useAuth } from '@/contexts/AuthContext';
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -68,7 +69,7 @@ function computeNoticeHash(title: string, message: string, type: string): string
 
 function formatMessageLines(raw: string): string {
   return raw
-    .replace(/\s*â€¢\s*/g, "\nâ€¢ ")
+    .replace(/\s*•\s*/g, "\n• ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
