@@ -1,4 +1,5 @@
 ﻿import { MtnVerifyBadge } from '@/components/MtnVerifyBadge';
+import { useRealtimeRefresh } from '@/hooks/use-realtime-refresh';
 import { BundleTile } from '@/components/BundleTile';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -109,6 +110,7 @@ export default function GuestBuyPage() {
   }, [toast]);
 
   useEffect(() => { fetchPrices(); }, [fetchPrices]);
+  useRealtimeRefresh(['price_items', 'network_api_configs'], fetchPrices, 'guest-buy-live-stock');
 
   const availableNetworks = useMemo(() => {
     return Array.from(new Set(priceItems.map(p => p.network))).sort();
@@ -789,6 +791,7 @@ function GuestShell({ children, theme, toggleTheme, affiliateCode }: {
     </div>
   );
 }
+
 
 
 

@@ -1,11 +1,11 @@
-import { useEffect, useRef } from 'react';
+﻿import { useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 
 type TableName = 'customers' | 'orders' | 'topups' | 'wallet_transactions' | 'network_api_configs' | 'platform_settings' | 'price_items' | 'affiliate_withdrawals' | 'support_tickets' | 'support_messages' | 'payment_attempts' | 'payouts' | 'refunds';
 
 /**
  * Subscribe to Supabase realtime changes on one or more tables.
- * Calls `onUpdate` (debounced) whenever a change arrives.
+ * Calls `onUpdate` (debounced) whenever a change arrives, or when the PWA is foregrounded.
  */
 export function useRealtimeRefresh(
   tables: TableName[],
@@ -24,8 +24,16 @@ export function useRealtimeRefresh(
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         onUpdateRef.current();
-      }, 150); // Fast debounce for near-instant UI updates on status changes
+      }, 150);
     };
+
+    // Auto-refresh when customer unlocks phone or returns to PWA
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        debouncedRefresh();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     let channel = supabase.channel(channelName);
 
@@ -41,6 +49,7 @@ export function useRealtimeRefresh(
 
     return () => {
       if (debounceTimer) clearTimeout(debounceTimer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       supabase.removeChannel(channel);
     };
   }, [channelName, tables.join(',')]);

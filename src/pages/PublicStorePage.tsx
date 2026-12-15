@@ -1,4 +1,5 @@
 ﻿import { MtnVerifyBadge } from '@/components/MtnVerifyBadge';
+import { useRealtimeRefresh } from '@/hooks/use-realtime-refresh';
 import { getNetworkTile, getNetworkAccent } from '@/lib/network-colors';
 import { BundleTile } from '@/components/BundleTile';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -200,6 +201,9 @@ export default function PublicStorePage() {
       flush();
     };
   }, []);
+
+  const reloadStore = () => { if (slug) supabase.rpc('get_public_store' as any, { p_slug: slug }).then(({ data }) => { if (data) setStore(data as any); }); };
+  useRealtimeRefresh(['price_items', 'network_api_configs'], reloadStore, 'public-store-live-stock');
 
   const [networkAvailability, setNetworkAvailability] = useState<Record<string, boolean>>({});
   useEffect(() => {
@@ -1137,5 +1141,6 @@ export default function PublicStorePage() {
     </div>
   );
 }
+
 
 
