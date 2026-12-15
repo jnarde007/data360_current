@@ -1011,7 +1011,7 @@ export default function BuyDataPage() {
                   <div role="radiogroup" aria-label="Bundle size" className="grid grid-cols-3 gap-2">
                     {(showAllBundles ? availableBundles : availableBundles.slice(0, 6)).map(b => {
                       return (
-                        <BundleTile key={b.id} network={selectedNetwork} size={fmtSize(b.size)} price={formatGHS(b.price)} isAvailable={(b as any).is_available !== false}
+                        <BundleTile key={b.id} network={selectedNetwork} size={fmtSize(b.size)} price={formatGHS(b.price)} outOfStock={b.is_available === false} isAvailable={(b as any).is_available !== false}
                           active={selectedBundle === b.id} onClick={() => setSelectedBundle(b.id)} />
                       );
                     })}
@@ -1181,5 +1181,6 @@ export default function BuyDataPage() {
     </CustomerLayout>
   );
 }
+
 
 

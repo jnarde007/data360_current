@@ -608,6 +608,7 @@ export default function PublicStorePage() {
                           network={activeNetwork}
                           size={fmtSize(p.size || '')}
                           price={formatGHS(p.selling_price)}
+                          outOfStock={(p as any).is_available === false}
                           active={selected?.store_product_id === p.store_product_id}
                           onClick={() => trackClick(p)}
                         />
@@ -1136,4 +1137,5 @@ export default function PublicStorePage() {
     </div>
   );
 }
+
 
