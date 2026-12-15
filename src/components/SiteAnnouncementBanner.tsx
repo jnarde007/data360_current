@@ -18,7 +18,7 @@ interface AnnouncementData {
   version: string;
 }
 
-// Detect if running as an installed PWA / standalone app
+// Check if running as an installed PWA / standalone mobile app
 const isPWA = (): boolean => {
   if (typeof window === "undefined") return false;
   return (
@@ -28,7 +28,7 @@ const isPWA = (): boolean => {
   );
 };
 
-// Routes where notices should NEVER appear (auth, admin, support)
+// Routes where notices should NEVER appear
 const isHiddenRoute = (pathname: string): boolean => {
   const p = pathname.toLowerCase();
   return (
@@ -42,7 +42,7 @@ const isHiddenRoute = (pathname: string): boolean => {
   );
 };
 
-// Active transactional / checkout flows where PWA foregrounding should NOT interrupt
+// Active checkout and payment routes where PWA foregrounding should NOT interrupt
 const isCheckoutOrPaymentRoute = (pathname: string): boolean => {
   const p = pathname.toLowerCase();
   return (
@@ -58,7 +58,19 @@ const isCheckoutOrPaymentRoute = (pathname: string): boolean => {
   );
 };
 
-// Clean bullet point and paragraph formatting
+// Create a fast, bulletproof version hash from notice content
+const generateNoticeVersion = (title: string, message: string, type: string): string => {
+  const str = `${title.trim()}_${message.trim()}_${type.trim()}`;
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    const char = str.charCodeAt(i);
+    hash = (hash << 5) - hash + char;
+    hash |= 0;
+  }
+  return `v_${Math.abs(hash).toString(36)}`;
+};
+
+// Clean bullet points and paragraphs
 const formatAnnouncementMessage = (text: string): string => {
   if (!text) return "";
   let formatted = text.replace(/([^\n])\s*•\s*/g, "$1\n• ");
@@ -80,16 +92,16 @@ export const SiteAnnouncementBanner: React.FC = () => {
   const [data, setData] = useState<AnnouncementData | null>(null);
   const [isOpen, setIsOpen] = useState(false);
 
-  // In-memory flag to ensure once dismissed, internal page navigation NEVER re-triggers the dialog
+  // In-memory ref to ensure once dismissed, internal navigation NEVER pops it up again
   const dismissedInSessionRef = useRef<boolean>(false);
   const lastBackgroundedAtRef = useRef<number>(0);
 
-  // Fetch announcement settings from platform_settings
   const fetchAnnouncement = useCallback(async () => {
     try {
+      // Query ONLY key, value (safe across all client roles without permission errors)
       const { data: rows, error } = await supabase
         .from("platform_settings")
-        .select("key, value, updated_at")
+        .select("key, value")
         .in("key", [
           "announcement_enabled",
           "announcement_title",
@@ -103,20 +115,15 @@ export const SiteAnnouncementBanner: React.FC = () => {
       }
 
       const map: Record<string, string> = {};
-      let latestUpdated = "";
-
       rows.forEach((r) => {
         map[r.key] = r.value;
-        if (r.updated_at && (!latestUpdated || r.updated_at > latestUpdated)) {
-          latestUpdated = r.updated_at;
-        }
       });
 
       const enabled = map.announcement_enabled === "true";
       const title = (map.announcement_title || "").trim();
       const message = (map.announcement_message || "").trim();
 
-      // Normalize notice style to active | info | warning | urgent
+      // Normalize notice style
       const rawType = (map.announcement_type || "active").toLowerCase();
       let type: AnnouncementData["type"] = "active";
       if (rawType.includes("urgent") || rawType.includes("destructive") || rawType.includes("error")) {
@@ -133,15 +140,7 @@ export const SiteAnnouncementBanner: React.FC = () => {
         return;
       }
 
-      // Generate a stable version key for localStorage
-      const versionSeed = `${latestUpdated}_${title}_${message}_${type}`;
-      let version = "v1";
-      try {
-        version = btoa(encodeURIComponent(versionSeed)).slice(0, 32);
-      } catch {
-        version = `${latestUpdated || "cur"}_${title.slice(0, 10)}_${message.slice(0, 10)}`;
-      }
-
+      const version = generateNoticeVersion(title, message, type);
       const announcementData: AnnouncementData = {
         enabled,
         title,
@@ -152,27 +151,21 @@ export const SiteAnnouncementBanner: React.FC = () => {
 
       setData(announcementData);
 
-      // Evaluate whether dialog should be open on initial load
-      const standalone = isPWA();
+      // Route checks
       const onHiddenRoute = isHiddenRoute(location.pathname);
       const onCheckout = isCheckoutOrPaymentRoute(location.pathname);
+      const standalone = isPWA();
 
       if (onHiddenRoute || (standalone && onCheckout)) {
         return;
       }
 
-      if (standalone) {
-        // Installed PWA: show if not dismissed in current active foreground session
-        if (!dismissedInSessionRef.current) {
-          setIsOpen(true);
-        }
-      } else {
-        // Standard Browser: check versioned localStorage dismissal
-        const storageKey = `data360_dismissed_notice_${version}`;
-        const isDismissed = Boolean(localStorage.getItem(storageKey));
-        if (!isDismissed && !dismissedInSessionRef.current) {
-          setIsOpen(true);
-        }
+      // Check session dismissal
+      const sessionKey = `data360_notice_dismissed_${version}`;
+      const wasDismissedInSession = Boolean(sessionStorage.getItem(sessionKey));
+
+      if (!wasDismissedInSession && !dismissedInSessionRef.current) {
+        setIsOpen(true);
       }
     } catch (err) {
       console.error("Failed to load platform announcement:", err);
@@ -184,7 +177,7 @@ export const SiteAnnouncementBanner: React.FC = () => {
     fetchAnnouncement();
   }, [fetchAnnouncement]);
 
-  // Handle PWA foreground / background switching
+  // Handle PWA foreground / background detection
   useEffect(() => {
     if (!isPWA()) return;
 
@@ -194,11 +187,18 @@ export const SiteAnnouncementBanner: React.FC = () => {
       } else if (document.visibilityState === "visible") {
         const timeAway = Date.now() - lastBackgroundedAtRef.current;
 
-        // If the user was away for > 15 seconds, reset session lock on foreground return
+        // If backgrounded for > 15 seconds, allow showing on return
         if (lastBackgroundedAtRef.current > 0 && timeAway > 15000) {
           dismissedInSessionRef.current = false;
 
-          // Only open if announcement is active, not on auth/admin, and not in active checkout
+          if (data?.version) {
+            try {
+              sessionStorage.removeItem(`data360_notice_dismissed_${data.version}`);
+            } catch {
+              // Ignore
+            }
+          }
+
           if (
             data?.enabled &&
             data.message &&
@@ -215,7 +215,7 @@ export const SiteAnnouncementBanner: React.FC = () => {
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, [data, location.pathname]);
 
-  // Prevent showing on hidden routes
+  // Hide if navigating into hidden routes
   useEffect(() => {
     if (isHiddenRoute(location.pathname) && isOpen) {
       setIsOpen(false);
@@ -228,10 +228,10 @@ export const SiteAnnouncementBanner: React.FC = () => {
 
     if (data?.version) {
       try {
-        const storageKey = `data360_dismissed_notice_${data.version}`;
-        localStorage.setItem(storageKey, Date.now().toString());
+        const sessionKey = `data360_notice_dismissed_${data.version}`;
+        sessionStorage.setItem(sessionKey, "true");
       } catch {
-        // Ignore quota or private browsing errors
+        // Ignore storage quota
       }
     }
   };
@@ -289,7 +289,7 @@ export const SiteAnnouncementBanner: React.FC = () => {
         className="w-[calc(100%-2rem)] max-w-md p-6 rounded-2xl border bg-card text-card-foreground shadow-2xl transition-all duration-200"
         hideDefaultClose
       >
-        {/* Custom rounded dismiss button */}
+        {/* Rounded close button */}
         <button
           onClick={handleDismiss}
           aria-label="Close notification"
@@ -319,14 +319,14 @@ export const SiteAnnouncementBanner: React.FC = () => {
           </div>
         </DialogHeader>
 
-        {/* Message body */}
+        {/* Message block */}
         <div className="mt-4 bg-muted/40 dark:bg-muted/20 rounded-xl p-4 border border-border/40">
           <p className="text-sm text-foreground/90 leading-relaxed whitespace-pre-wrap break-words font-normal max-h-[45vh] overflow-y-auto pr-1">
             {formattedMessage}
           </p>
         </div>
 
-        {/* Action Button */}
+        {/* Dismiss Button */}
         <div className="mt-5">
           <Button
             onClick={handleDismiss}
