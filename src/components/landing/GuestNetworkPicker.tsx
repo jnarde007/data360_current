@@ -180,56 +180,49 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
           })}
         </div>
 
-        {/* Live Bundles Grid */}
+                {/* Live Bundle Cards Grid */}
         {loading ? (
-          <div className="flex items-center justify-center py-12 text-muted-foreground">
-            <Loader2 className="w-5 h-5 animate-spin mr-2" />
-            <span className="text-xs">Loading live bundle rates...</span>
+          <div className="flex items-center justify-center py-10">
+            <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
           </div>
         ) : currentBundles.length === 0 ? (
-          <div className="text-center py-10 bg-card/60 rounded-2xl border border-border p-6">
-            <p className="text-sm font-medium text-muted-foreground">
-              No active {activeNetwork} bundles available right now.
-            </p>
-            <Link to={viewAllLink()} className="inline-block mt-3">
-              <Button size="sm" variant="outline" className="text-xs">
-                Check {activeNetwork} Portal
-              </Button>
-            </Link>
+          <div className="text-center py-8 text-xs text-muted-foreground">
+            No active bundles found for {activeNetwork}.
           </div>
         ) : (
           <motion.div
-  key={activeNetwork}
-  initial="hidden"
-  animate="visible"
-  variants={stagger}
-  className="grid grid-cols-3 gap-2 sm:gap-3"
-        >
-          {currentBundles.map((item) => (
-            <motion.div key={`${item.network}-${item.size}`} variants={fadeUp}>
-              <Link
-                to={buildBuyLink(item.size)}
-                className={`relative overflow-hidden flex flex-col items-center justify-center gap-0.5 sm:gap-1 rounded-2xl py-3.5 px-2 text-white transition-all duration-150 active:scale-[0.97] hover:scale-[1.03] hover:-translate-y-0.5 shadow-md ${getNetworkTile(activeNetwork)}`}
-              >
-                {/* Subtle watermark circle bubble */}
-                <span className="pointer-events-none absolute -top-6 -right-6 w-14 h-14 rounded-full bg-white/15" />
-                
-                {/* Bundle Size */}
-                <span className="relative text-base sm:text-lg font-extrabold tracking-tight drop-shadow-sm">
-                  {formatSize(item.size)}
-                </span>
-                
-                {/* Price */}
-                <span className="relative text-xs sm:text-sm font-semibold text-white/90">
-                  GH₵ {item.price.toFixed(2)}
-                </span>
-              </Link>
-            </motion.div>
-          ))}
-        </motion.div>
+            key={activeNetwork}
+            initial="hidden"
+            animate="visible"
+            variants={stagger}
+            className="grid grid-cols-3 gap-2 sm:gap-3"
+          >
+            {currentBundles.map((item) => (
+              <motion.div key={`${item.network}-${item.size}`} variants={fadeUp}>
+                <Link
+                  to={buildBuyLink(item.size)}
+                  className={`relative overflow-hidden flex flex-col items-center justify-center gap-0.5 sm:gap-1 rounded-2xl py-3.5 px-2 text-white transition-all duration-150 active:scale-[0.97] hover:scale-[1.03] hover:-translate-y-0.5 shadow-md ${getNetworkTile(activeNetwork)}`}
+                >
+                  {/* Subtle watermark circle bubble */}
+                  <span className="pointer-events-none absolute -top-6 -right-6 w-14 h-14 rounded-full bg-white/15" />
+                  
+                  {/* Bundle Size */}
+                  <span className="relative text-base sm:text-lg font-extrabold tracking-tight drop-shadow-sm">
+                    {formatSize(item.size)}
+                  </span>
+                  
+                  {/* Price */}
+                  <span className="relative text-xs sm:text-sm font-semibold text-white/90">
+                    GH₵ {item.price.toFixed(2)}
+                  </span>
+                </Link>
+              </motion.div>
+            ))}
+          </motion.div>
+        )}
 
+        {/* View all packages link */}
 
-        {/* View All & Track Row */}
         <div className="mt-5 flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-2">
           <Link to={viewAllLink()} className="w-full sm:w-auto">
             <Button
