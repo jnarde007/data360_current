@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { ChevronRight, Search, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
+import { getNetworkTile } from '@/lib/network-colors';
 import mtnLogo from '@/assets/mtn-logo.png';
 import telecelLogo from '@/assets/telecel-logo.png';
 import atLogo from '@/assets/at-logo.png';
@@ -198,48 +199,35 @@ export default function GuestNetworkPicker({ affiliateCode }: { affiliateCode: s
           </div>
         ) : (
           <motion.div
-            key={activeNetwork}
-            initial="hidden"
-            animate="visible"
-            variants={stagger}
-            className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3"
-          >
-            {currentBundles.map((b) => (
-              <motion.div key={`${activeNetwork}-${b.size}`} variants={fadeUp}>
-                <Link to={buildBuyLink(b.size)} className="block group">
-                  <div
-                    className={`h-full p-3.5 sm:p-4 rounded-2xl bg-gradient-to-b ${theme.cardBg} border ${theme.cardBorder} transition-all duration-200 group-hover:scale-[1.02] group-hover:shadow-md flex flex-col justify-between`}
-                  >
-                    <div className="flex items-start justify-between gap-1 mb-2">
-                      <span className="text-base sm:text-lg font-bold text-foreground tracking-tight">
-                        {formatSize(b.size)}
-                      </span>
-                      <span
-                        className={`text-[9px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded-md border shrink-0 ${theme.badge}`}
-                      >
-                        No Expiry
-                      </span>
-                    </div>
+  key={activeNetwork}
+  initial="hidden"
+  animate="visible"
+  variants={stagger}
+  className="grid grid-cols-3 gap-2 sm:gap-3"
+        >
+          {currentBundles.map((item) => (
+            <motion.div key={`${item.network}-${item.size}`} variants={fadeUp}>
+              <Link
+                to={buildBuyLink(item.size)}
+                className={`relative overflow-hidden flex flex-col items-center justify-center gap-0.5 sm:gap-1 rounded-2xl py-3.5 px-2 text-white transition-all duration-150 active:scale-[0.97] hover:scale-[1.03] hover:-translate-y-0.5 shadow-md ${getNetworkTile(activeNetwork)}`}
+              >
+                {/* Subtle watermark circle bubble */}
+                <span className="pointer-events-none absolute -top-6 -right-6 w-14 h-14 rounded-full bg-white/15" />
+                
+                {/* Bundle Size */}
+                <span className="relative text-base sm:text-lg font-extrabold tracking-tight drop-shadow-sm">
+                  {formatSize(item.size)}
+                </span>
+                
+                {/* Price */}
+                <span className="relative text-xs sm:text-sm font-semibold text-white/90">
+                  GH₵ {item.price.toFixed(2)}
+                </span>
+              </Link>
+            </motion.div>
+          ))}
+        </motion.div>
 
-                    <div className="mt-2 pt-2 border-t border-border/40 flex items-center justify-between">
-                      <div className="flex flex-col">
-                        <span className="text-[10px] text-muted-foreground">Price</span>
-                        <span className={`text-sm sm:text-base font-extrabold ${theme.priceColor}`}>
-                          GH₵ {b.price.toFixed(2)}
-                        </span>
-                      </div>
-                      <span
-                        className={`w-7 h-7 rounded-full bg-card border border-border/60 flex items-center justify-center text-muted-foreground transition-colors ${theme.btnHover}`}
-                      >
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </span>
-                    </div>
-                  </div>
-                </Link>
-              </motion.div>
-            ))}
-          </motion.div>
-        )}
 
         {/* View All & Track Row */}
         <div className="mt-5 flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-2">
