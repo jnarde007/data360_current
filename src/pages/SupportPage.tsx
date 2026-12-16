@@ -97,95 +97,63 @@ export default function SupportPage() {
   }, []);
 
   useEffect(() => {
-    const el = messagesContainerRef.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => {
-      if (isNearBottomRef.current) el.scrollTop = el.scrollHeight;
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!loading && messages.length > 0 && isNearBottomRef.current) {
-      forceScrollToBottom(false);
-    }
-  }, [loading, messages.length, forceScrollToBottom]);
-
-  // Load chat: DO NOT CREATE TICKET ON MOUNT!
-  const initChat = useCallback(async () => {
     if (!user?.id) return;
-    try {
-      const { data: customer, error: custErr } = await supabase
-        .from('customers')
-        .select('id')
-        .or(`auth_user_id.eq.${user.id},id.eq.${user.id}`)
-        .maybeSingle();
 
-      if (custErr) throw custErr;
-      if (!customer?.id) return;
+    let isMounted = true;
+    customerIdRef.current = user.id;
 
-      customerIdRef.current = customer.id;
+    async function loadActiveChat() {
+      setLoading(true);
+      try {
+        const { data: tickets, error: ticketErr } = await supabase
+          .from('support_tickets')
+          .select('id, status, created_at')
+          .eq('customer_id', user.id)
+          .order('created_at', { ascending: false })
+          .limit(1);
 
-      // Find existing active/recent ticket
-      const { data: ticket } = await supabase
-        .from('support_tickets')
-        .select('id, customer_cleared_at')
-        .eq('customer_id', customer.id)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
+        if (ticketErr) throw ticketErr;
 
-      // If no ticket exists yet, DO NOT insert anything!
-      if (!ticket) {
-        setTicketId(null);
-        setMessages([]);
-        setLoading(false);
-        return;
+        if (tickets && tickets.length > 0) {
+          const activeTicket = tickets[0];
+          if (isMounted) setTicketId(activeTicket.id);
+
+          const { data: msgs, error: msgsErr } = await supabase
+            .from('support_messages')
+            .select('*')
+            .eq('ticket_id', activeTicket.id)
+            .order('created_at', { ascending: true });
+
+          if (msgsErr) throw msgsErr;
+          if (isMounted) {
+            setMessages(msgs || []);
+            forceScrollToBottom();
+          }
+        } else {
+          if (isMounted) {
+            setTicketId(null);
+            setMessages([]);
+          }
+        }
+      } catch (err: any) {
+        console.error('Failed to load support chat:', err);
+      } finally {
+        if (isMounted) setLoading(false);
       }
-
-      setTicketId(ticket.id);
-
-      let query = supabase
-        .from('support_messages')
-        .select('*')
-        .eq('ticket_id', ticket.id);
-
-      if (ticket.customer_cleared_at) {
-        query = query.gt('created_at', ticket.customer_cleared_at);
-      }
-
-      const { data: msgs, error: msgErr } = await query.order('created_at', { ascending: true });
-      if (msgErr) throw msgErr;
-
-      setMessages((msgs as Message[]) || []);
-      isNearBottomRef.current = true;
-
-      supabase
-        .from('notifications')
-        .update({ read: true } as any)
-        .eq('user_id', user.id)
-        .eq('type', 'support')
-        .eq('read', false)
-        .then(() => {})
-        .catch(() => {});
-    } catch (err: any) {
-      console.error('Error initializing support chat:', err);
-    } finally {
-      setLoading(false);
     }
-  }, [user?.id]);
 
-  useEffect(() => {
-    initChat();
-  }, [initChat]);
+    loadActiveChat();
 
-  // LIVE REALTIME WEBSOCKET
+    return () => {
+      isMounted = false;
+    };
+  }, [user?.id, forceScrollToBottom]);
+
   useEffect(() => {
     if (!ticketId) return;
 
     const channel = supabase
-      .channel(`customer-chat-live-${ticketId}`)
+      .channel(`support_realtime_${ticketId}`)
       .on(
         'postgres_changes',
         {
@@ -196,21 +164,19 @@ export default function SupportPage() {
         },
         (payload) => {
           const newMsg = payload.new as Message;
-
           setMessages((prev) => {
-            if (prev.some((m) => m.id === newMsg.id)) return prev;
-            const hasTemp = prev.some(
-              (m) => m.id.startsWith('temp-') && m.message === newMsg.message
+            const clean = prev.filter(
+              (m) =>
+                m.id !== newMsg.id &&
+                !(
+                  m.id.startsWith('temp-') &&
+                  m.message === newMsg.message &&
+                  m.sender_role === newMsg.sender_role
+                )
             );
-            if (hasTemp) {
-              return prev.map((m) =>
-                m.id.startsWith('temp-') && m.message === newMsg.message ? newMsg : m
-              );
-            }
-            return [...prev, newMsg];
+            return [...clean, newMsg];
           });
-
-          if (isNearBottomRef.current) {
+          if (isNearBottomRef.current || newMsg.sender_role === 'customer') {
             forceScrollToBottom(true);
           }
         }
@@ -222,77 +188,66 @@ export default function SupportPage() {
     };
   }, [ticketId, forceScrollToBottom]);
 
-  // Send message: CREATES TICKET ONLY UPON FIRST ACTUAL MESSAGE!
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const text = replyText.trim();
     if ((!text && !attachment) || sending || !user?.id) return;
 
     setSending(true);
+    let activeTicketId = ticketId;
 
     try {
-      let activeTicketId = ticketId;
-
-      // Lazy-create ticket if none exists yet
       if (!activeTicketId) {
-        const custId = customerIdRef.current || user.id;
-        const { data: newTicket, error: createErr } = await supabase
+        const { data: newTicket, error: createTicketErr } = await supabase
           .from('support_tickets')
           .insert({
-            customer_id: custId,
-            subject: 'Customer Support',
-            category: 'general',
-            priority: 'medium',
-            message: text || (attachment ? '[Attachment]' : 'Support Inquiry'),
+            customer_id: user.id,
+            subject: text.slice(0, 60) || 'Customer Inquiry',
+            message: text || 'Support inquiry started',
             status: 'open',
+            priority: 'medium',
+            category: 'general',
           })
           .select('id')
           .single();
 
-        if (createErr) throw createErr;
+        if (createTicketErr) throw createTicketErr;
         activeTicketId = newTicket.id;
-        setTicketId(newTicket.id);
-      } else {
-        // If ticket was resolved, reopen it
-        await supabase
-          .from('support_tickets')
-          .update({ status: 'open' } as any)
-          .eq('id', activeTicketId);
+        setTicketId(activeTicketId);
       }
 
-      const tempId = 'temp-' + Date.now();
+      let attachmentUrl: string | null = null;
+      if (attachment) {
+        const ext = attachment.name.split('.').pop() || 'dat';
+        const fileName = `${user.id}/${activeTicketId}/${Date.now()}.${ext}`;
+        const { error: uploadErr } = await supabase.storage
+          .from('support-attachments')
+          .upload(fileName, attachment);
+
+        if (uploadErr) throw uploadErr;
+        const { data: pubData } = supabase.storage
+          .from('support-attachments')
+          .getPublicUrl(fileName);
+        attachmentUrl = pubData.publicUrl;
+      }
+
+      const tempId = `temp-${Date.now()}`;
       const optimisticMsg: Message = {
         id: tempId,
         ticket_id: activeTicketId,
         sender_id: user.id,
         sender_role: 'customer',
-        message: text || (attachment ? 'Attachment sent' : ''),
-        attachment_url: null,
-        read_at: null,
+        message: text,
+        attachment_url: attachmentUrl,
         created_at: new Date().toISOString(),
+        read_at: null,
       };
 
       setMessages((prev) => [...prev, optimisticMsg]);
       setReplyText('');
-      const sentAttachment = attachment;
       setAttachment(null);
-      if (textareaRef.current) textareaRef.current.style.height = '42px';
+      if (fileInputRef.current) fileInputRef.current.value = '';
       forceScrollToBottom(true);
-
-      let attachmentUrl: string | null = null;
-      if (sentAttachment) {
-        const fileExt = sentAttachment.name.split('.').pop();
-        const filePath = `support/${activeTicketId}/${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
-        const { error: uploadError } = await supabase.storage
-          .from('support-attachments')
-          .upload(filePath, sentAttachment);
-        if (!uploadError) {
-          const { data: urlData } = supabase.storage
-            .from('support-attachments')
-            .getPublicUrl(filePath);
-          attachmentUrl = urlData.publicUrl;
-        }
-      }
 
       const { data: insertedMsg, error: sendErr } = await supabase
         .from('support_messages')
@@ -300,10 +255,10 @@ export default function SupportPage() {
           ticket_id: activeTicketId,
           sender_id: user.id,
           sender_role: 'customer',
-          message: text || (attachmentUrl ? '[Attachment]' : ''),
+          message: text || '[Attachment]',
           attachment_url: attachmentUrl,
         })
-        .select()
+        .select('*')
         .single();
 
       if (sendErr) throw sendErr;
@@ -311,11 +266,20 @@ export default function SupportPage() {
       setMessages((prev) =>
         prev.map((m) => (m.id === tempId ? (insertedMsg as Message) : m))
       );
+
+      await supabase
+        .from('support_tickets')
+        .update({
+          status: 'open',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', activeTicketId);
+
     } catch (err: any) {
-      console.error('Send message error:', err);
+      console.error('Error sending message:', err);
       toast({
-        title: 'Error sending message',
-        description: err.message || 'Please try again.',
+        title: 'Could not send message',
+        description: err.message || 'Please check your connection and try again.',
         variant: 'destructive',
       });
     } finally {
@@ -324,15 +288,25 @@ export default function SupportPage() {
   };
 
   const handleClearHistory = async () => {
-    if (!ticketId) return;
+    if (!ticketId || deleting) return;
     setDeleting(true);
     try {
       await supabase.from('support_messages').delete().eq('ticket_id', ticketId);
+      await supabase.from('support_tickets').delete().eq('id', ticketId);
+      setTicketId(null);
       setMessages([]);
       setDeleteDialogOpen(false);
-      toast({ title: 'Chat cleared', description: 'Your message history has been cleared.' });
+      toast({
+        title: 'Chat cleared',
+        description: 'Your conversation history has been cleared.',
+      });
     } catch (err: any) {
-      toast({ title: 'Error clearing chat', description: err.message || 'Please try again.', variant: 'destructive' });
+      console.error('Error clearing chat:', err);
+      toast({
+        title: 'Error',
+        description: 'Failed to clear chat history.',
+        variant: 'destructive',
+      });
     } finally {
       setDeleting(false);
     }
@@ -340,9 +314,8 @@ export default function SupportPage() {
 
   const handleTextareaInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setReplyText(e.target.value);
-    const target = e.target;
-    target.style.height = 'auto';
-    target.style.height = `${Math.min(target.scrollHeight, 120)}px`;
+    e.target.style.height = 'auto';
+    e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -367,15 +340,15 @@ export default function SupportPage() {
   }, [messages]);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#0b141a] text-slate-100 overflow-hidden font-sans select-none">
-      {/* WhatsApp Header */}
-      <header className="h-14 shrink-0 bg-[#202c33] border-b border-[#222d34] px-3 sm:px-4 flex items-center justify-between shadow-xs">
+    <div className="fixed inset-0 z-50 flex flex-col bg-background text-foreground overflow-hidden font-sans select-none">
+      {/* Header */}
+      <header className="h-14 shrink-0 bg-card border-b border-border/60 px-3 sm:px-4 flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Button
             variant="ghost"
             size="icon"
             onClick={() => navigate('/dashboard')}
-            className="h-9 w-9 text-slate-300 hover:text-white hover:bg-white/10 rounded-full shrink-0 -ml-1"
+            className="h-9 w-9 text-muted-foreground hover:text-foreground hover:bg-muted rounded-full shrink-0 -ml-1"
           >
             <ArrowLeft className="w-5 h-5" />
           </Button>
@@ -384,14 +357,14 @@ export default function SupportPage() {
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-primary/20 border border-primary/30 flex items-center justify-center text-primary font-bold text-xs sm:text-sm shadow-xs">
               <LifeBuoy className="w-5 h-5" />
             </div>
-            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-[#202c33]" />
+            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-card" />
           </div>
 
           <div className="min-w-0">
-            <h1 className="text-sm font-semibold text-slate-100 truncate flex items-center gap-2">
+            <h1 className="text-sm font-semibold text-foreground truncate flex items-center gap-2">
               DATA360 Support
             </h1>
-            <p className="text-[11px] text-emerald-400 font-medium leading-none">
+            <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium leading-none">
               Online
             </p>
           </div>
@@ -402,15 +375,15 @@ export default function SupportPage() {
             <Button
               variant="ghost"
               size="icon"
-              className="h-9 w-9 text-slate-300 hover:text-white hover:bg-white/10 rounded-full"
+              className="h-9 w-9 text-muted-foreground hover:text-foreground hover:bg-muted rounded-full"
             >
               <MoreVertical className="w-4 h-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-44 bg-[#233138] border-[#2f3b43] text-slate-200">
+          <DropdownMenuContent align="end" className="w-44 bg-popover border-border text-popover-foreground shadow-md">
             <DropdownMenuItem
               onClick={() => setDeleteDialogOpen(true)}
-              className="text-rose-400 focus:text-rose-300 focus:bg-rose-500/10 cursor-pointer text-xs gap-2"
+              className="text-rose-600 dark:text-rose-400 focus:text-rose-500 focus:bg-rose-500/10 cursor-pointer text-xs gap-2"
             >
               <Trash2 className="w-4 h-4" />
               Delete Messages
@@ -423,10 +396,10 @@ export default function SupportPage() {
       <main
         ref={messagesContainerRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto px-3 sm:px-4 py-3 space-y-3 bg-[#0b141a] overscroll-contain"
+        className="flex-1 overflow-y-auto px-3 sm:px-4 py-3 space-y-3 bg-slate-50/70 dark:bg-card/40 overscroll-contain"
         style={{
           backgroundImage:
-            'radial-gradient(circle at 50% 50%, rgba(255,255,255,0.02) 1px, transparent 1px)',
+            'radial-gradient(circle at 50% 50%, rgba(0,0,0,0.03) 1px, transparent 1px)',
           backgroundSize: '24px 24px',
         }}
       >
@@ -435,12 +408,12 @@ export default function SupportPage() {
             <Loader2 className="w-6 h-6 animate-spin text-primary" />
           </div>
         ) : messages.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400">
-            <div className="w-12 h-12 rounded-full bg-[#111b21] flex items-center justify-center mb-3 text-slate-500">
+          <div className="h-full flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
+            <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-3 text-primary">
               <LifeBuoy className="w-6 h-6" />
             </div>
-            <p className="text-sm font-semibold text-slate-300">Welcome to DATA360 Support</p>
-            <p className="text-xs text-slate-500 mt-1 max-w-xs">
+            <p className="text-sm font-semibold text-foreground">Welcome to DATA360 Support</p>
+            <p className="text-xs text-muted-foreground mt-1 max-w-xs">
               How can we help you today? Send a message to start chatting with an agent.
             </p>
           </div>
@@ -449,7 +422,7 @@ export default function SupportPage() {
             <div key={group.dateLabel} className="space-y-2">
               {group.dateLabel && (
                 <div className="flex justify-center my-3">
-                  <span className="px-2.5 py-0.5 rounded-md bg-[#182229] border border-[#222d34] text-[11px] font-medium text-slate-400 shadow-xs">
+                  <span className="px-2.5 py-0.5 rounded-md bg-muted/80 border border-border/60 text-[11px] font-medium text-muted-foreground shadow-xs">
                     {group.dateLabel}
                   </span>
                 </div>
@@ -466,8 +439,8 @@ export default function SupportPage() {
                     <div
                       className={`relative max-w-[85%] sm:max-w-[70%] rounded-2xl px-3 py-2 text-xs sm:text-[13px] leading-relaxed shadow-xs ${
                         isCustomer
-                          ? 'bg-[#005c4b] text-slate-100 rounded-tr-xs'
-                          : 'bg-[#202c33] text-slate-200 rounded-tl-xs'
+                          ? 'bg-blue-600 text-white rounded-tr-xs'
+                          : 'bg-white dark:bg-card text-foreground border border-border/80 shadow-xs rounded-tl-xs'
                       }`}
                     >
                       {msg.attachment_url && (
@@ -480,12 +453,12 @@ export default function SupportPage() {
                         <p className="whitespace-pre-wrap break-words">{msg.message}</p>
                       )}
 
-                      <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-slate-400/80">
+                      <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-muted-foreground/80">
                         <span>{format(new Date(msg.created_at), 'h:mm a')}</span>
                         {isCustomer && (
                           <span>
                             {msg.id.startsWith('temp-') ? (
-                              <span className="opacity-50">⋯</span>
+                              <span className="opacity-50">...</span>
                             ) : msg.read_at ? (
                               <CheckCheck className="w-3.5 h-3.5 text-sky-400" />
                             ) : (
@@ -503,16 +476,16 @@ export default function SupportPage() {
         )}
       </main>
 
-      {/* WhatsApp Composer */}
-      <footer className="shrink-0 bg-[#202c33] border-t border-[#222d34] p-2 sm:p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {/* Composer */}
+      <footer className="shrink-0 bg-card border-t border-border/60 p-2 sm:p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {attachment && (
-          <div className="mb-2 px-2.5 py-1.5 bg-[#111b21] rounded-lg flex items-center justify-between text-xs border border-[#2a3942]">
-            <span className="truncate max-w-[200px] text-slate-300 font-mono">
+          <div className="mb-2 px-2.5 py-1.5 bg-muted rounded-lg flex items-center justify-between text-xs border border-border">
+            <span className="truncate max-w-[200px] text-foreground font-mono">
               {attachment.name}
             </span>
             <button
               onClick={() => setAttachment(null)}
-              className="text-slate-400 hover:text-white"
+              className="text-muted-foreground hover:text-foreground"
             >
               <X className="w-4 h-4" />
             </button>
@@ -534,7 +507,7 @@ export default function SupportPage() {
             type="button"
             variant="ghost"
             size="icon"
-            className="h-10 w-10 shrink-0 rounded-full text-slate-400 hover:text-white hover:bg-white/10"
+            className="h-10 w-10 shrink-0 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted"
             onClick={() => fileInputRef.current?.click()}
           >
             <Paperclip className="w-5 h-5" />
@@ -547,14 +520,14 @@ export default function SupportPage() {
             onKeyDown={handleKeyDown}
             placeholder="Type a message..."
             rows={1}
-            className="min-h-[42px] max-h-[120px] resize-none py-2.5 px-3.5 rounded-2xl bg-[#2a3942] border-none text-slate-100 placeholder:text-slate-400 text-xs sm:text-[13px] focus-visible:ring-1 focus-visible:ring-emerald-500 leading-relaxed"
+            className="min-h-[42px] max-h-[120px] resize-none py-2.5 px-3.5 rounded-2xl bg-muted/40 border border-border/60 text-foreground placeholder:text-muted-foreground text-xs sm:text-[13px] focus-visible:ring-1 focus-visible:ring-primary leading-relaxed"
           />
 
           <Button
             type="submit"
             disabled={(!replyText.trim() && !attachment) || sending}
             size="icon"
-            className="h-10 w-10 shrink-0 rounded-full bg-[#00a884] hover:bg-[#008f6f] text-white shadow-xs disabled:opacity-40"
+            className="h-10 w-10 shrink-0 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground shadow-xs disabled:opacity-40"
           >
             {sending ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -567,19 +540,19 @@ export default function SupportPage() {
 
       {/* Clear Chat Confirmation */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent className="max-w-[340px] rounded-2xl bg-[#233138] border-[#2f3b43] text-slate-100">
+        <AlertDialogContent className="max-w-[340px] rounded-2xl bg-card border-border text-foreground shadow-lg">
           <AlertDialogHeader>
             <AlertDialogTitle className="text-base font-semibold">
               Delete Message History?
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-xs text-slate-400">
+            <AlertDialogDescription className="text-xs text-muted-foreground">
               This will clear your messages from your view.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-row gap-2 justify-end">
             <AlertDialogCancel
               disabled={deleting}
-              className="text-xs h-9 mt-0 bg-transparent border-slate-600 text-slate-300 hover:bg-white/10"
+              className="text-xs h-9 mt-0 bg-transparent border-border text-muted-foreground hover:bg-muted"
             >
               Cancel
             </AlertDialogCancel>
