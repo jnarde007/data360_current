@@ -96,7 +96,7 @@ export default function CustomerDashboard() {
 
       const allOrd = (allOrdersRes.data || []) as { total_amount: number; status: string }[];
       // Spent excludes only refunded/cancelled/rejected orders (money was returned).
-      // Everything else — delivered, pending, processing, failed — counts as spent.
+      // Everything else ï¿½ delivered, pending, processing, failed ï¿½ counts as spent.
       const countable = allOrd.filter(o => isOperational(o.status) || o.status === 'delivered');
       const totalSpentVal = countable.reduce((sum, o) => sum + Number(o.total_amount), 0);
       const countableToday = todayOrders.filter((o: any) => isOperational(o.status) || o.status === 'delivered');
@@ -143,8 +143,9 @@ export default function CustomerDashboard() {
         {/* Welcome */}
         <motion.div initial="hidden" animate="visible" variants={fadeUp} transition={{ duration: 0.4 }}>
           <h1 className="text-xl lg:text-3xl font-display font-bold text-foreground tracking-tight">
-            Welcome back, {user?.full_name?.split(' ')[0]}! ??
+          Welcome back, {user?.full_name?.split(' ')[0] || 'there'}!
           </h1>
+
           <p className="text-muted-foreground text-xs lg:text-sm mt-0.5 lg:mt-1">Here's your account overview</p>
           {isSuperAgent && <div className="mt-2 flex flex-wrap items-center gap-2"><SuperAgentBadge /><span className="text-xs text-muted-foreground">You get special Super Agent prices on data bundles.</span></div>}
         </motion.div>
@@ -199,7 +200,7 @@ export default function CustomerDashboard() {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-foreground">Repeat last order</p>
                   <p className="text-[11px] text-muted-foreground truncate">
-                    {recentOrders[0].network} · {recentOrders[0].bundle_size} ? {recentOrders[0].recipient_phone}
+                    {recentOrders[0].network} ï¿½ {recentOrders[0].bundle_size} ? {recentOrders[0].recipient_phone}
                   </p>
                 </div>
                 <ArrowRight className="w-4 h-4 text-muted-foreground" />
@@ -251,11 +252,11 @@ export default function CustomerDashboard() {
                         : <ShoppingCart className="w-4 h-4 text-muted-foreground" />}
                     </div>
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <p className="text-sm font-semibold text-foreground truncate">{o.network} · {o.bundle_size}</p>
+                      <p className="text-sm font-semibold text-foreground truncate">{o.network} ï¿½ {o.bundle_size}</p>
                       <p className="text-xs font-mono tracking-wide text-muted-foreground">{formatPhoneSpaced(o.recipient_phone)}</p>
                       <p className="text-[10px] text-muted-foreground/70">
-                        {o.short_id} · {new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
-                        {' · '}
+                        {o.short_id} ï¿½ {new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                        {' ï¿½ '}
                         {new Date(o.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
                       </p>
                     </div>

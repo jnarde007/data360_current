@@ -67,7 +67,7 @@ export function CustomerWelcomeModal({
           {/* Header */}
           <DialogTitle className="text-2xl sm:text-[26px] font-bold tracking-tight text-foreground leading-snug">
             Welcome to DATA360,<br />
-            {firstName}! ??
+            {firstName}!
           </DialogTitle>
 
           {/* Option 1 Body */}
