@@ -194,7 +194,7 @@ export default function CustomerDashboard() {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-foreground">Repeat last order</p>
                   <p className="text-[11px] text-muted-foreground truncate">
-                    {recentOrders[0].network} â€¢ {recentOrders[0].bundle_size} â€¢ {recentOrders[0].recipient_phone}
+                    {recentOrders[0].network} {'\u2022'} {recentOrders[0].bundle_size} {'\u2192'} {recentOrders[0].recipient_phone}
                   </p>
                 </div>
                 <ArrowRight className="w-4 h-4 text-muted-foreground" />

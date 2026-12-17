@@ -302,7 +302,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
                 <Input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search pagesâ€¦"
+                  placeholder="Search pages..."
                   className="h-8 pl-8 pr-7 text-[12px] bg-muted/40 border-border/40 focus-visible:ring-1"
                 />
                 {search && (
@@ -341,7 +341,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
                 )
             ) && (
               <p className="text-[11px] text-muted-foreground/60 text-center py-6 px-3">
-                No pages match â€œ{search}â€.
+                No pages match "{search}".
               </p>
             )}
           </nav>
@@ -416,7 +416,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
               className="flex items-center gap-2 w-72 h-9 px-3 rounded-xl border border-border/60 bg-muted/40 text-sm text-muted-foreground hover:bg-muted/70 transition-colors"
             >
               <Search className="w-4 h-4" />
-              <span className="flex-1 text-left">Jump to pageâ€¦</span>
+              <span className="flex-1 text-left">Jump to page...</span>
               <kbd className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md border border-border bg-background">Ctrl K</kbd>
             </button>
             <NotificationCenter targetType="admin" />
@@ -434,7 +434,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
               </div>
           )}
             <div className="flex items-center gap-1">
-              <Button variant="ghost" size="icon" onClick={() => setPaletteOpen(true)} className="h-9 w-9" aria-label="Jump to page">
+              <Button variant="ghost" size="icon" onClick={() => setPaletteOpen(true)} className="h-9 w-9" aria-label="Jump to page...
                 <Search className="w-4 h-4" />
               </Button>
               <NotificationCenter targetType="admin" />
