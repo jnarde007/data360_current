@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.98.0";
+﻿import { createClient } from "https://esm.sh/@supabase/supabase-js@2.98.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -6,10 +6,6 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-/**
- * Guest Result Checker purchase via Paystack.
- * Body: { reference, product_id, quantity, buyer_phone, buyer_email, affiliate_code }
- */
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   const h = { ...corsHeaders, "Content-Type": "application/json" };
@@ -52,6 +48,26 @@ Deno.serve(async (req) => {
     if (error) throw error;
     const result = data as any;
     if (result?.error) return new Response(JSON.stringify({ error: result.error }), { status: 400, headers: h });
+
+    // Send SMS receipt with Serial, PIN, and WAEC portal link
+    if (buyer_phone && result.codes && Array.isArray(result.codes) && result.codes.length > 0) {
+      const codeLines = result.codes.map((c: any) => "Serial: " + c.serial_number + "\nPIN: " + c.pin).join("\n\n");
+      const smsMessage = "Your " + (result.product_name || "Results Checker") + " voucher:\n" + codeLines + "\n\nOrder: " + result.short_id + "\nCheck here: https://ghana.waecdirect.org\nThank you!";
+
+      supabase.functions.invoke("send-sms", {
+        body: {
+          to: buyer_phone,
+          message: smsMessage,
+          event_type: "checker_purchase",
+          related_purchase_id: result.purchase_id,
+          idempotency_key: "checker_guest_" + result.purchase_id,
+        },
+      }).then(async () => {
+        await supabase.from("checker_purchases").update({ sms_status: "sent" }).eq("id", result.purchase_id);
+      }).catch(async () => {
+        await supabase.from("checker_purchases").update({ sms_status: "failed" }).eq("id", result.purchase_id);
+      });
+    }
 
     return new Response(JSON.stringify(result), { status: 200, headers: h });
   } catch (e) {

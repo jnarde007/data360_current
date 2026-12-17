@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+﻿import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { CheckCircle, AlertTriangle, ExternalLink, Copy, UserPlus, Sun, Moon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
