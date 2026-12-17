@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useSearchParams, Link, useNavigate, useLocation } from 'react-router-dom';
+import { useSearchParams, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,11 +12,11 @@ import { validateEmail, validatePhone, validatePassword } from '@/lib/validation
 import { toast as sonnerToast } from 'sonner';
 
 export default function CustomerAuthPage() {
-    const location = useLocation();
   const [searchParams] = useSearchParams();
-  const refCode = searchParams.get('ref') || '';
-  const isSignupRoute = location.pathname === '/signup' || location.pathname === '/register' || searchParams.get('tab') === 'signup' || Boolean(refCode);
-  const [tab, setTab] = useState(isSignupRoute ? 'signup' : 'login');
+const location = useLocation();
+const refCode = searchParams.get('ref') || '';
+const isSignupPath = location.pathname === '/signup' || location.pathname === '/register' || searchParams.get('tab') === 'signup';
+const [tab, setTab] = useState(isSignupPath || Boolean(refCode) ? 'signup' : 'login');
 
   // Keep tab in sync if route changes
   useEffect(() => {
