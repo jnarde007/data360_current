@@ -1,4 +1,4 @@
-﻿import { useSuperAgentPricing } from '@/hooks/use-super-agent-pricing';
+import { useSuperAgentPricing } from '@/hooks/use-super-agent-pricing';
 import { SuperAgentBadge } from '@/components/SuperAgentBadge';
 import { useState, useEffect, useCallback } from 'react';
 import { OrderCountdown } from '@/components/OrderCountdown';
@@ -215,7 +215,7 @@ export default function CustomerDashboard() {
                     to={`/topup?amount=${v}`}
                     className="rounded-xl border border-border bg-card py-2 text-center text-xs font-semibold text-foreground hover:border-primary/50 hover:text-primary transition-colors"
                   >
-                    GH₵{v}
+                    GHGH₵{v}
                   </Link>
                 ))}
               </div>

@@ -52,7 +52,7 @@ export default function AdminLoginPage() {
             <div>
               <label className="auth-label">Password</label>
               <div className="relative mt-1">
-                <Input type={showPw ? 'text' : 'password'} placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} className="auth-input pr-12" autoComplete="off" />
+                <Input type={showPw ? 'text' : 'password'} placeholder={"\u2022".repeat(8)} value={password} onChange={e => setPassword(e.target.value)} className="auth-input pr-12" autoComplete="off" />
                 <button type="button" onClick={() => setShowPw(!showPw)} className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors">
                   {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>

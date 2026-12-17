@@ -107,7 +107,7 @@ export default function ResetPasswordPage() {
                 <div className="relative mt-1">
                   <Input
                     type={showNewPw ? 'text' : 'password'}
-                    placeholder="••••••••"
+                    placeholder={"\u2022".repeat(8)}
                     value={newPassword}
                     onChange={e => setNewPassword(e.target.value)}
                     minLength={6}
@@ -124,7 +124,7 @@ export default function ResetPasswordPage() {
                 <div className="relative mt-1">
                   <Input
                     type={showConfirmPw ? 'text' : 'password'}
-                    placeholder="••••••••"
+                    placeholder={"\u2022".repeat(8)}
                     value={confirmPassword}
                     onChange={e => setConfirmPassword(e.target.value)}
                     autoComplete="new-password"

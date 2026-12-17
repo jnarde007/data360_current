@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { CustomerLayout } from '@/components/CustomerLayout';
@@ -230,7 +230,7 @@ export default function AccountPage() {
             <div>
               <Label>Current Password</Label>
               <div className="relative mt-1.5">
-                <Input type={showCurrentPw ? 'text' : 'password'} placeholder="••••••••" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} autoComplete="off" />
+                <Input type={showCurrentPw ? 'text' : 'password'} placeholder={"\u2022".repeat(8)} value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} autoComplete="off" />
                 <button type="button" onClick={() => setShowCurrentPw(!showCurrentPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors">
                   {showCurrentPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -239,7 +239,7 @@ export default function AccountPage() {
             <div>
               <Label>New Password</Label>
               <div className="relative mt-1.5">
-                <Input type={showNewPw ? 'text' : 'password'} placeholder="••••••••" value={newPassword} onChange={e => setNewPassword(e.target.value)} autoComplete="new-password" />
+                <Input type={showNewPw ? 'text' : 'password'} placeholder={"\u2022".repeat(8)} value={newPassword} onChange={e => setNewPassword(e.target.value)} autoComplete="new-password" />
                 <button type="button" onClick={() => setShowNewPw(!showNewPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors">
                   {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -248,7 +248,7 @@ export default function AccountPage() {
             <div>
               <Label>Confirm New Password</Label>
               <div className="relative mt-1.5">
-                <Input type={showConfirmPw ? 'text' : 'password'} placeholder="••••••••" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} autoComplete="new-password" />
+                <Input type={showConfirmPw ? 'text' : 'password'} placeholder={"\u2022".repeat(8)} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} autoComplete="new-password" />
                 <button type="button" onClick={() => setShowConfirmPw(!showConfirmPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors">
                   {showConfirmPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
