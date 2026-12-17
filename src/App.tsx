@@ -86,11 +86,20 @@ const App = () => (
             <ScrollToTop />
             <BackToTopButton />
             <Routes>
+              <Route path="/" element={<LandingPage />} />
               <Route path="/auth" element={<CustomerAuthPage />} />
-<Route path="/login" element={<CustomerAuthPage />} />
-<Route path="/signup" element={<CustomerAuthPage />} />
-<Route path="/register" element={<CustomerAuthPage />} />
-
+              <Route path="/login" element={<CustomerAuthPage />} />
+              <Route path="/signup" element={<CustomerAuthPage />} />
+              <Route path="/register" element={<CustomerAuthPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/verify-email" element={<VerifyEmailPage />} />
+              <Route path="/install" element={<InstallPage />} />
+              <Route path="/guest-buy" element={<GuestBuyPage />} />
+              <Route path="/guest/success" element={<GuestSuccessPage />} />
+              <Route path="/guest/track" element={<GuestTrackPage />} />
+              <Route path="/guest/afa" element={<GuestAfaPage />} />
+              <Route path="/guest/checker" element={<GuestCheckerPage />} />
+              <Route path="/admin/login" element={<AdminLoginPage />} />
 
 
               {/* Customer routes */}
