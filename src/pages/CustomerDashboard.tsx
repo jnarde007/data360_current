@@ -256,7 +256,7 @@ export default function CustomerDashboard() {
                       <p className="text-xs font-mono tracking-wide text-muted-foreground">{formatPhoneSpaced(o.recipient_phone)}</p>
                       <p className="text-[10px] text-muted-foreground/70">
                         {o.short_id} • {new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
-                        {' � '}
+                        {' • '}
                         {new Date(o.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
                       </p>
                     </div>
