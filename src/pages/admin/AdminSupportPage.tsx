@@ -531,78 +531,80 @@ export default function AdminSupportPage() {
 
         {/* ── 3. Cleaner Conversation Thread ── */}
         <div className="space-y-4 py-2 min-h-[180px]">
-          {/* Clean White Card Thread */}
-          <Card className="overflow-hidden border-border/60 shadow-sm bg-card">
-            <div className="p-4 sm:p-5 space-y-5 bg-white dark:bg-card">
-              {/* Customer Initial Inquiry */}
-              <div className="flex items-start gap-3">
-                <div className="shrink-0 w-8 h-8 rounded-full bg-muted flex items-center justify-center border border-border/80 shadow-xs">
-                  <span className="text-[11px] font-bold text-muted-foreground">{customerInitial}</span>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-xs font-semibold text-foreground">{customerName}</span>
-                    <span className="text-[10px] text-muted-foreground/50">
-                      {format(new Date(selectedTicket.created_at), 'dd MMM yyyy, h:mm a')}
-                    </span>
-                  </div>
-                  <div className="rounded-2xl rounded-tl-sm px-4 py-3 bg-white dark:bg-muted/40 border border-border/80 max-w-[88%] shadow-xs">
-                    <p className="text-[13px] text-foreground whitespace-pre-wrap leading-relaxed">{selectedTicket.message}</p>
-                  </div>
-                </div>
+          {/* Opening Ticket Inquiry */}
+          <div className="flex items-start gap-3">
+            <div className="shrink-0 w-8 h-8 rounded-full bg-muted flex items-center justify-center border border-border/50 shadow-2xs">
+              <span className="text-[11px] font-bold text-muted-foreground">{customerInitial}</span>
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-xs font-semibold text-foreground">{customerName}</span>
+                <span className="text-[10px] text-muted-foreground/60">
+                  {format(new Date(selectedTicket.created_at), 'dd MMM yyyy, h:mm a')}
+                </span>
               </div>
-
-              {/* Messages Thread */}
-              <div className="space-y-4 pt-1">
-                {messagesLoading ? (
-                  <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin text-primary" /></div>
-                ) : messages.length === 0 ? (
-                  <p className="text-xs text-muted-foreground/50 text-center py-6">No replies yet</p>
-                ) : (
-                  messages.map(m => {
-                    const isAdmin = m.sender_role === 'admin';
-                    const senderLabel = isAdmin ? 'You (Admin)' : customerName;
-                    const avatarLetter = isAdmin ? 'A' : customerInitial;
-                    return (
-                      <div key={m.id} className="flex items-start gap-3">
-                        <div className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center shadow-xs ${
-                          isAdmin
-                            ? 'bg-blue-500/15 border border-blue-500/25'
-                            : 'bg-muted border border-border/80'
-                        }`}>
-                          <span className={`text-[11px] font-bold ${isAdmin ? 'text-blue-600 dark:text-blue-400' : 'text-muted-foreground'}`}>{avatarLetter}</span>
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className={`text-xs font-semibold ${isAdmin ? 'text-primary' : 'text-foreground'}`}>{senderLabel}</span>
-                            <span className="text-[10px] text-muted-foreground/50">
-                              {format(new Date(m.created_at), 'h:mm a')}
-                            </span>
-                          </div>
-                          <div className={`rounded-2xl px-4 py-3 max-w-[88%] shadow-xs ${
-                            isAdmin
-                              ? 'rounded-tl-sm bg-blue-500/[0.08] border border-blue-500/20'
-                              : 'rounded-tl-sm bg-white dark:bg-muted/40 border border-border/80'
-                          }`}>
-                            {m.attachment_url && (
-                              <div className="mb-2.5">
-                                <AttachmentRenderer url={m.attachment_url} />
-                              </div>
-                            )}
-                            {m.message && m.message !== '[Attachment]' && (
-                              <p className="text-[13px] text-foreground whitespace-pre-wrap leading-relaxed">{m.message}</p>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-                <div ref={messagesEndRef} />
+              <div className="rounded-2xl rounded-tl-xs px-4 py-3 bg-muted/80 border border-border/40 max-w-[92%] sm:max-w-[85%] shadow-2xs">
+                <p className="text-[13px] text-foreground whitespace-pre-wrap leading-relaxed">
+                  {selectedTicket.message}
+                </p>
               </div>
             </div>
-          </Card>
-{/* ── 3. Reply Composer with Quick-Reply Chips ── */}
+          </div>
+
+          {/* Follow-up Messages */}
+          {messagesLoading ? (
+            <div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-primary" /></div>
+          ) : (
+            messages.map(m => {
+              const isAdmin = m.sender_role === 'admin';
+              const senderLabel = isAdmin ? 'You (Admin)' : customerName;
+              const avatarLetter = isAdmin ? 'A' : customerInitial;
+
+              return (
+                <div key={m.id} className="flex items-start gap-3">
+                  <div className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center shadow-2xs ${
+                    isAdmin
+                      ? 'bg-blue-500/15 border border-blue-500/30'
+                      : 'bg-muted border border-border/50'
+                  }`}>
+                    <span className={`text-[11px] font-bold ${isAdmin ? 'text-blue-600 dark:text-blue-400' : 'text-muted-foreground'}`}>
+                      {avatarLetter}
+                    </span>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className={`text-xs font-semibold ${isAdmin ? 'text-primary' : 'text-foreground'}`}>
+                        {senderLabel}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground/60">
+                        {format(new Date(m.created_at), 'h:mm a')}
+                      </span>
+                    </div>
+                    <div className={`rounded-2xl px-4 py-3 max-w-[92%] sm:max-w-[85%] shadow-2xs ${
+                      isAdmin
+                        ? 'rounded-tl-xs bg-blue-500/[0.08] border border-blue-500/20'
+                        : 'rounded-tl-xs bg-muted/80 border border-border/40'
+                    }`}>
+                      {m.attachment_url && (
+                        <div className="mb-2.5">
+                          <AttachmentRenderer url={m.attachment_url} />
+                        </div>
+                      )}
+                      {m.message && m.message !== '[Attachment]' && (
+                        <p className="text-[13px] text-foreground whitespace-pre-wrap leading-relaxed">
+                          {m.message}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+          <div ref={messagesEndRef} />
+        </div>
+
+        {/* ── 3. Reply Composer with Quick-Reply Chips ── */}
         <Card className="overflow-hidden border-border/60 shadow-xs">
           <CardContent className="p-0">
             {/* Quick Reply Chips Bar */}
