@@ -59,7 +59,7 @@ Deno.serve(async (req) => {
     // their refunds must go back via Paystack.
     const { data: storeLink } = await supabase
       .from("store_orders")
-      .select("id")
+      .select("id, amount_paid")
       .eq("order_id", order_id)
       .maybeSingle();
     const isStoreOrder = !!storeLink;
@@ -74,7 +74,8 @@ Deno.serve(async (req) => {
     const paidViaPaystackDirect = order.payment_method === "paystack_direct";
     const refundViaPaystack = isGuest || isStoreOrder;
     const refundRef = `REF-${order.short_id}`;
-    const dataValue = Number(order.total_amount);
+    const storeAmountPaid = storeLink?.amount_paid ? Number(storeLink.amount_paid) : null;
+    const dataValue = storeAmountPaid && storeAmountPaid > 0 ? storeAmountPaid : Number(order.total_amount);
 
 
     // â”€â”€ Idempotency: check if a refund record already exists â”€â”€
