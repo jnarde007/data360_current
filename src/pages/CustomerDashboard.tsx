@@ -1,8 +1,7 @@
-import { useSuperAgentPricing } from '@/hooks/use-super-agent-pricing';
+﻿import { useSuperAgentPricing } from '@/hooks/use-super-agent-pricing';
 import { SuperAgentBadge } from '@/components/SuperAgentBadge';
 import { useState, useEffect, useCallback } from 'react';
 import { OrderCountdown } from '@/components/OrderCountdown';
-import { OrderReceiptModal, type ReceiptOrder } from '@/components/OrderReceiptModal';
 import { RotateCcw, Share2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -98,7 +97,7 @@ export default function CustomerDashboard() {
 
       const allOrd = (allOrdersRes.data || []) as { total_amount: number; status: string }[];
       // Spent excludes only refunded/cancelled/rejected orders (money was returned).
-      // Everything else � delivered, pending, processing, failed � counts as spent.
+      // Everything else ï¿½ delivered, pending, processing, failed ï¿½ counts as spent.
       const countable = allOrd.filter(o => isOperational(o.status) || o.status === 'delivered');
       const totalSpentVal = countable.reduce((sum, o) => sum + Number(o.total_amount), 0);
       const countableToday = todayOrders.filter((o: any) => isOperational(o.status) || o.status === 'delivered');
@@ -134,9 +133,7 @@ export default function CustomerDashboard() {
         <div className="flex items-center justify-center py-20">
           <Loader2 className="w-6 h-6 animate-spin text-primary" />
         </div>
-        <OrderReceiptModal order={selectedReceiptOrder} open={!!selectedReceiptOrder} onOpenChange={(open) => { if (!open) setSelectedReceiptOrder(null); }} />
-    </CustomerLayout>
-    );
+           );
   }
 
   return (
@@ -203,7 +200,7 @@ export default function CustomerDashboard() {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-foreground">Repeat last order</p>
                   <p className="text-[11px] text-muted-foreground truncate">
-                    {recentOrders[0].network} • {recentOrders[0].bundle_size} • {recentOrders[0].recipient_phone}
+                    {recentOrders[0].network} â€¢ {recentOrders[0].bundle_size} â€¢ {recentOrders[0].recipient_phone}
                   </p>
                 </div>
                 <ArrowRight className="w-4 h-4 text-muted-foreground" />
@@ -218,7 +215,7 @@ export default function CustomerDashboard() {
                     to={`/topup?amount=${v}`}
                     className="rounded-xl border border-border bg-card py-2 text-center text-xs font-semibold text-foreground hover:border-primary/50 hover:text-primary transition-colors"
                   >
-                    GHGH₵{v}
+                    GHGHâ‚µ{v}
                   </Link>
                 ))}
               </div>
@@ -255,11 +252,11 @@ export default function CustomerDashboard() {
                         : <ShoppingCart className="w-4 h-4 text-muted-foreground" />}
                     </div>
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <p className="text-sm font-semibold text-foreground truncate">{o.network} • {o.bundle_size}</p>
+                      <p className="text-sm font-semibold text-foreground truncate">{o.network} â€¢ {o.bundle_size}</p>
                       <p className="text-xs font-mono tracking-wide text-muted-foreground">{formatPhoneSpaced(o.recipient_phone)}</p>
                       <p className="text-[10px] text-muted-foreground/70">
-                        {o.short_id} • {new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
-                        {' • '}
+                        {o.short_id} â€¢ {new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                        {' â€¢ '}
                         {new Date(o.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
                       </p>
                     </div>
@@ -286,7 +283,7 @@ export default function CustomerDashboard() {
         </section>
 
       </div>
-      <OrderReceiptModal order={selectedReceiptOrder} open={!!selectedReceiptOrder} onOpenChange={(open) => { if (!open) setSelectedReceiptOrder(null); }} />
+    
     </CustomerLayout>
   );
 }
