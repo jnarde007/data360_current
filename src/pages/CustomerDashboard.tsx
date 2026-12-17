@@ -246,13 +246,14 @@ export default function CustomerDashboard() {
                         : <ShoppingCart className="w-4 h-4 text-muted-foreground" />}
                     </div>
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <p className="text-sm font-semibold text-foreground truncate">{o.network} â€¢ {o.bundle_size}</p>
+                      <p className="text-sm font-semibold text-foreground truncate">{o.network} {'\u2022'} {o.bundle_size}</p>
                       <p className="text-xs font-mono tracking-wide text-muted-foreground">{formatPhoneSpaced(o.recipient_phone)}</p>
                       <p className="text-[10px] text-muted-foreground/70">
-                        {o.short_id} â€¢ {new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
-                        {' â€¢ '}
+                        {o.short_id} {'\u2022'} {new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                        {' \u2022 '}
                         {new Date(o.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
                       </p>
+
                     </div>
                     <div className="text-right shrink-0 space-y-1">
                       <p className="text-sm font-display font-bold text-foreground tabular-nums">{formatGHS(Number(o.total_amount))}</p>
