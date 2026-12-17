@@ -411,6 +411,23 @@ export default function PublicStorePage() {
           if (error) { toast({ title: 'Purchase failed', description: error.message, variant: 'destructive' }); return; }
           const codes = (data as any)?.codes || [];
           const shortId = (data as any)?.short_id;
+          const purchaseId = (data as any)?.checker_purchase_id;
+          const smsTargetPhone = normalizePhone(recipientPhone);
+
+          if (smsTargetPhone && codes.length > 0) {
+            const codeLines = codes.map((c: any) => 'Serial: ' + c.serial_number + ', PIN: ' + c.pin).join('\n');
+            const smsMessage = 'Your ' + (selected.name || selected.product || 'Result Checker') + ' code(s):\n' + codeLines + '\n\nOrder: ' + (shortId || '') + '\nThank you for your purchase.';
+            supabase.functions.invoke('send-sms', {
+              body: {
+                to: smsTargetPhone,
+                message: smsMessage,
+                event_type: 'checker_purchase',
+                related_purchase_id: purchaseId,
+                idempotency_key: 'checker_store_' + (purchaseId || reference),
+              },
+            }).catch(() => {});
+          }
+
           setSelected(null);
           setRecipientPhone('');
           setSuccessInfo({

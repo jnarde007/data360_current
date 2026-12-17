@@ -6,6 +6,10 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
+/**
+ * Guest Result Checker purchase via Paystack.
+ * Body: { reference, product_id, quantity, buyer_phone, buyer_email, affiliate_code }
+ */
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   const h = { ...corsHeaders, "Content-Type": "application/json" };
@@ -49,10 +53,11 @@ Deno.serve(async (req) => {
     const result = data as any;
     if (result?.error) return new Response(JSON.stringify({ error: result.error }), { status: 400, headers: h });
 
-    // Send SMS receipt with Serial, PIN, and WAEC portal link
-    if (buyer_phone && result.codes && Array.isArray(result.codes) && result.codes.length > 0) {
-      const codeLines = result.codes.map((c: any) => "Serial: " + c.serial_number + "\nPIN: " + c.pin).join("\n\n");
-      const smsMessage = "Your " + (result.product_name || "Results Checker") + " voucher:\n" + codeLines + "\n\nOrder: " + result.short_id + "\nCheck here: https://ghana.waecdirect.org\nThank you!";
+    // Send SMS for guest checker purchase if phone and codes are present
+    if (buyer_phone && result?.codes && !result?.already_processed) {
+      const codes = Array.isArray(result.codes) ? result.codes : [];
+      const codeLines = codes.map((c: any) => "Serial: " + c.serial_number + ", PIN: " + c.pin).join("\n");
+      const smsMessage = "Your " + (result.product_name || "Results Checker") + " code(s):\n" + codeLines + "\n\nOrder: " + (result.short_id || "") + "\nThank you for your purchase.";
 
       supabase.functions.invoke("send-sms", {
         body: {
@@ -63,9 +68,11 @@ Deno.serve(async (req) => {
           idempotency_key: "checker_guest_" + result.purchase_id,
         },
       }).then(async () => {
-        await supabase.from("checker_purchases").update({ sms_status: "sent" }).eq("id", result.purchase_id);
-      }).catch(async () => {
-        await supabase.from("checker_purchases").update({ sms_status: "failed" }).eq("id", result.purchase_id);
+        if (result.purchase_id) {
+          await supabase.from("checker_purchases").update({ sms_status: "sent" }).eq("id", result.purchase_id);
+        }
+      }).catch((e: any) => {
+        console.error("[paystack-direct-guest-checker] SMS dispatch error:", e);
       });
     }
 
