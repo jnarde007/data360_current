@@ -2,6 +2,8 @@ import { useSuperAgentPricing } from '@/hooks/use-super-agent-pricing';
 import { SuperAgentBadge } from '@/components/SuperAgentBadge';
 import { useState, useEffect, useCallback } from 'react';
 import { OrderCountdown } from '@/components/OrderCountdown';
+import { OrderReceiptModal, type ReceiptOrder } from '@/components/OrderReceiptModal';
+import { RotateCcw, Share2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -132,7 +134,8 @@ export default function CustomerDashboard() {
         <div className="flex items-center justify-center py-20">
           <Loader2 className="w-6 h-6 animate-spin text-primary" />
         </div>
-      </CustomerLayout>
+        <OrderReceiptModal order={selectedReceiptOrder} open={!!selectedReceiptOrder} onOpenChange={(open) => { if (!open) setSelectedReceiptOrder(null); }} />
+    </CustomerLayout>
     );
   }
 
@@ -283,6 +286,7 @@ export default function CustomerDashboard() {
         </section>
 
       </div>
+      <OrderReceiptModal order={selectedReceiptOrder} open={!!selectedReceiptOrder} onOpenChange={(open) => { if (!open) setSelectedReceiptOrder(null); }} />
     </CustomerLayout>
   );
 }

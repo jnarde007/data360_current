@@ -1,4 +1,4 @@
-﻿import { MtnVerifyBadge } from '@/components/MtnVerifyBadge';
+import { MtnVerifyBadge } from '@/components/MtnVerifyBadge';
 import { useSuperAgentPricing } from '@/hooks/use-super-agent-pricing';
 import { SuperAgentBadge } from '@/components/SuperAgentBadge';
 import { BundleTile } from '@/components/BundleTile';
@@ -22,6 +22,7 @@ import { Card } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { OrderCountdown } from '@/components/OrderCountdown';
+import { SavedBeneficiaries } from '@/components/buy-data/SavedBeneficiaries';
 import { useNavigate } from 'react-router-dom';
 import { usePaystack, PAYSTACK_FEE_RATE } from '@/hooks/use-paystack';
 import { PaymentRecoveryBanner } from '@/components/PaymentRecoveryBanner';
@@ -976,6 +977,7 @@ export default function BuyDataPage() {
             ) : (
               <>
                 {/* Step 2: Phone */}
+                  <SavedBeneficiaries currentPhone={phone} onSelectPhone={ph => setPhone(ph)} userId={user?.id} />
                 <section className="space-y-2.5">
                   <div className="flex items-center gap-2">
                     <span className={`flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold ${stepComplete.network ? getNetworkAccent(selectedNetwork).stepBadge : 'bg-muted text-muted-foreground'}`}>2</span>
