@@ -200,7 +200,7 @@ export default function CustomerDashboard() {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-foreground">Repeat last order</p>
                   <p className="text-[11px] text-muted-foreground truncate">
-                    {recentOrders[0].network} � {recentOrders[0].bundle_size} ? {recentOrders[0].recipient_phone}
+                    {recentOrders[0].network} • {recentOrders[0].bundle_size} • {recentOrders[0].recipient_phone}
                   </p>
                 </div>
                 <ArrowRight className="w-4 h-4 text-muted-foreground" />
@@ -215,7 +215,7 @@ export default function CustomerDashboard() {
                     to={`/topup?amount=${v}`}
                     className="rounded-xl border border-border bg-card py-2 text-center text-xs font-semibold text-foreground hover:border-primary/50 hover:text-primary transition-colors"
                   >
-                    ?{v}
+                    GH₵{v}
                   </Link>
                 ))}
               </div>
@@ -252,10 +252,10 @@ export default function CustomerDashboard() {
                         : <ShoppingCart className="w-4 h-4 text-muted-foreground" />}
                     </div>
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <p className="text-sm font-semibold text-foreground truncate">{o.network} � {o.bundle_size}</p>
+                      <p className="text-sm font-semibold text-foreground truncate">{o.network} • {o.bundle_size}</p>
                       <p className="text-xs font-mono tracking-wide text-muted-foreground">{formatPhoneSpaced(o.recipient_phone)}</p>
                       <p className="text-[10px] text-muted-foreground/70">
-                        {o.short_id} � {new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                        {o.short_id} • {new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
                         {' � '}
                         {new Date(o.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
                       </p>
