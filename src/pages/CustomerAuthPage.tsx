@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -271,7 +271,7 @@ function LoginForm({ onSwitchToSignup }: { onSwitchToSignup: () => void }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className="h-11 rounded-xl bg-background border-border pr-11"
-          <Input type={showPw ? 'text' : 'password'} placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} className="auth-input pr-12" autoComplete="current-password" />
+          <Input type={showPw ? 'text' : 'password'} placeholder={"\u2022".repeat(8)} value={password} onChange={e => setPassword(e.target.value)} className="auth-input pr-12" autoComplete="current-password" />
           />
           <button
             type="button"
