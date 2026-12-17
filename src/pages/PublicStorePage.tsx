@@ -413,10 +413,10 @@ export default function PublicStorePage() {
           const shortId = (data as any)?.short_id;
           setSelected(null);
           setRecipientPhone('');
-                    // Dispatch SMS to store buyer
+                              // Dispatch SMS to store buyer
           if (recipientPhone && codes.length > 0) {
-            const codeLines = codes.map((c: any) => Serial: ${c.serial_number}\nPIN: ${c.pin}).join('\n\n');
-            const smsMessage = Your Results Checker code(s):\n${codeLines}\n\nRef: ${shortId}\nCheck here: https://ghana.waecdirect.org\nThank you for your purchase.;
+            const codeLines = codes.map((c: any) => "Serial: " + c.serial_number + "\nPIN: " + c.pin).join("\n\n");
+            const smsMessage = "Your Results Checker code(s):\n" + codeLines + "\n\nRef: " + shortId + "\nCheck here: https://ghana.waecdirect.org\nThank you for your purchase.";
             supabase.functions.invoke('send-sms', {
               body: {
                 to: normalizePhone(recipientPhone),
