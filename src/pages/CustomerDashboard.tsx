@@ -56,7 +56,8 @@ export default function CustomerDashboard() {
   const [recentOrders, setRecentOrders] = useState<OrderRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({ totalSpent: 0, todaySpent: 0, todayCount: 0, totalCount: 0 });
-  const [referralCount, setReferralCount] = useState(0);
+  const [selectedReceiptOrder, setSelectedReceiptOrder] = useState<any>(null);
+
 
   const loadData = useCallback(async () => {
     if (!user?.id) return;
@@ -126,16 +127,7 @@ export default function CustomerDashboard() {
 
   useRealtimeRefresh(['orders', 'wallet_transactions', 'customers'], loadData, 'customer-dash-live');
 
-  if (loading) {
-    return (
-      <CustomerLayout>
-      <CustomerWelcomeModal customerId={user?.customer_id || user?.id} fullName={user?.full_name} username={user?.email} totalOrders={stats.totalCount} loadingOrders={loading} />
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="w-6 h-6 animate-spin text-primary" />
-        </div>
-           );
-  }
-
+ 
   return (
     <CustomerLayout>
       <CustomerWelcomeModal customerId={user?.customer_id || user?.id} fullName={user?.full_name} username={user?.email} totalOrders={stats.totalCount} loadingOrders={loading} />
