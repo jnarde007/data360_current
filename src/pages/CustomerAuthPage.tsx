@@ -267,11 +267,10 @@ function LoginForm({ onSwitchToSignup }: { onSwitchToSignup: () => void }) {
         <div className="relative">
           <Input
             type={showPw ? 'text' : 'password'}
-            placeholder="��������"
-            value={password}
+            placeholder={"\u2022".repeat(8)} value={password}
             onChange={(e) => setPassword(e.target.value)}
             className="h-11 rounded-xl bg-background border-border pr-11"
-          <Input type={showPw ? 'text' : 'password'} placeholder={"\u2022".repeat(8)} value={password} onChange={e => setPassword(e.target.value)} className="auth-input pr-12" autoComplete="current-password" />
+            autoComplete="current-password"
           />
           <button
             type="button"
