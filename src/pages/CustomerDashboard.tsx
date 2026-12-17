@@ -56,7 +56,9 @@ export default function CustomerDashboard() {
   const [recentOrders, setRecentOrders] = useState<OrderRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({ totalSpent: 0, todaySpent: 0, todayCount: 0, totalCount: 0 });
+  const [referralCount, setReferralCount] = useState(0);
   const [selectedReceiptOrder, setSelectedReceiptOrder] = useState<any>(null);
+
 
 
   const loadData = useCallback(async () => {
