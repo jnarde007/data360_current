@@ -247,15 +247,15 @@ export default function AdminFulfillmentQueuePage() {
     }
   };
 
-  const executeSend = async (id: string, targetProvider?: string) => {
+  const executeSend = async (id: string, targetProvider?: string, bundleType?: string) => {
     const order = orders.find(o => o.id === id);
-    toast({ title: 'Sending to API�', description: `Submitting ${order?.short_id || 'order'} to ${targetProvider || 'provider'}` });
+    toast({ title: 'Sending to API...�', description: `Submitting ${order?.short_id || 'order'} to ${targetProvider || 'provider'}` });
     try {
       if (order && order.status !== 'pending' && order.status !== 'pending_confirmation') {
         await supabase.from('orders').update({ status: 'pending' }).eq('id', id);
       }
       const { data, error } = await supabase.functions.invoke('deliver-order', {
-        body: { order_id: id, admin_send: true, provider_override: targetProvider }
+        body: { order_id: id, admin_send: true, provider_override: targetProvider, ...(bundleType ? { bundle_type: bundleType } : {}) }
       });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
@@ -269,6 +269,20 @@ export default function AdminFulfillmentQueuePage() {
       loadOrders();
     } catch (err: any) {
       toast({ title: 'Send to API failed', description: err?.message, variant: 'destructive' });
+    }
+  };
+
+  const handleSendToApiConfirm = async (provider: string, bundleType?: string) => {
+    if (targetOrdersForSend.length === 0) return;
+    setSendingToApi(true);
+    try {
+      for (const ord of targetOrdersForSend) {
+        await executeSend(ord.id, provider, bundleType);
+      }
+      setSendModalOpen(false);
+      setTargetOrdersForSend([]);
+    } finally {
+      setSendingToApi(false);
     }
   };
 

@@ -209,7 +209,7 @@ export default function CustomerDashboard() {
                     to={`/topup?amount=${v}`}
                     className="rounded-xl border border-border bg-card py-2 text-center text-xs font-semibold text-foreground hover:border-primary/50 hover:text-primary transition-colors"
                   >
-                    GHGHâ‚µ{v}
+                    GHS {v}
                   </Link>
                 ))}
               </div>
