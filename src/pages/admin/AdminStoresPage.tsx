@@ -579,7 +579,7 @@ function StoresList({ focusSearchRequest, walletSortRequest }: { focusSearchRequ
           <div className="relative min-w-[220px] max-w-md flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search store, owner, email, phone…"
+              placeholder="Search store, owner, email, phone..."
               value={q}
               onChange={e => setQ(e.target.value)}
               ref={searchInputRef}
@@ -828,7 +828,7 @@ function StoresList({ focusSearchRequest, walletSortRequest }: { focusSearchRequ
           <Textarea
             value={deleteReason}
             onChange={(e) => setDeleteReason(e.target.value)}
-            placeholder={storeToDelete?.status === 'pending' ? 'e.g. Missing business details…' : 'e.g. Violated content policy…'}
+            placeholder={storeToDelete?.status === 'pending' ? 'e.g. Missing business details...' : 'e.g. Violated content policy...'}
             className="min-h-[60px] text-sm"
           />
         </div>

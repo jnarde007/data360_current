@@ -301,7 +301,7 @@ function TransactionsTab({ storeId }: { storeId: string }) {
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
-            placeholder="Search order, customer, phone…"
+            placeholder="Search order, customer, phone..."
             value={q}
             onChange={e => { setQ(e.target.value); setPage(1); }}
             className="pl-9"

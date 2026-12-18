@@ -25,7 +25,7 @@ export function AdminCommandPalette({
 
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
-      <CommandInput placeholder="Jump to an admin page…" />
+      <CommandInput placeholder="Jump to an admin page..." />
       <CommandList>
         <CommandEmpty>No matching page.</CommandEmpty>
         {groups.map(g => (
