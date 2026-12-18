@@ -434,8 +434,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
               </div>
           )}
             <div className="flex items-center gap-1">
-              <Button variant="ghost" size="icon" onClick={() => setPaletteOpen(true)} className="h-9 w-9" aria-label="Jump to page...
-                <Search className="w-4 h-4" />
+              <Button variant="ghost" size="icon" onClick={() => setPaletteOpen(true)} className="h-9 w-9" aria-label="Jump to page"w-4 h-4" />
               </Button>
               <NotificationCenter targetType="admin" />
               <Button variant="ghost" size="icon" onClick={toggleTheme} className="h-9 w-9">
