@@ -1,5 +1,5 @@
 import { Badge } from '@/components/ui/badge';
-import { User, UserX, Zap, Hand, Share2, Globe, Store } from 'lucide-react';
+import { User, UserX, Zap, Hand, Share2, Globe, Store, Code2 } from 'lucide-react';
 
 /* ─── Store source ─── */
 export const StoreBadge = ({ name, slug }: { name?: string | null; slug?: string | null }) => (
@@ -28,6 +28,12 @@ export const BuyerTypeBadge = ({
   // Mutually exclusive source: Store > Guest > Customer
   const source = storeSlug
     ? <StoreBadge name={storeName} slug={storeSlug} />
+        : buyerType === 'api'
+      ? (
+        <Badge variant="outline" className="text-[9px] gap-0.5 px-1.5 py-0.5 font-semibold" style={{ background: '#ECFEFF', color: '#0E7490', borderColor: '#06B6D4' }}>
+          <Code2 className="w-2.5 h-2.5" /> API
+        </Badge>
+      )
     : buyerType === 'guest'
       ? (
         <Badge variant="outline" className="text-[9px] gap-0.5 px-1.5 py-0.5 font-semibold" style={{ background: '#FFF7ED', color: '#9A3412', borderColor: '#F97316' }}>

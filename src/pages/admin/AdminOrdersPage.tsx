@@ -94,6 +94,7 @@ const BUYER_TYPE_OPTIONS = [
   { value: 'all', label: 'All Buyers' },
   { value: 'registered', label: 'Registered' },
   { value: 'guest', label: 'Guest' },
+  { value: 'api', label: 'Developer API' },
   { value: 'store', label: 'From Store' },
   { value: 'affiliate', label: 'Affiliate (any)' },
   { value: 'affiliate_guest', label: 'Affiliate Guest' },
@@ -329,6 +330,7 @@ export default function AdminOrdersPage() {
         buyerTypeFilter === 'all' ||
         (buyerTypeFilter === 'registered' && o.buyer_type === 'registered') ||
         (buyerTypeFilter === 'guest' && o.buyer_type === 'guest') ||
+        (buyerTypeFilter === 'api' && o.buyer_type === 'api')
         (buyerTypeFilter === 'store' && !!o.store_slug) ||
         (buyerTypeFilter === 'affiliate' && o.affiliate_code !== '') ||
         (buyerTypeFilter === 'affiliate_guest' && o.buyer_type === 'guest' && o.affiliate_code !== '');
