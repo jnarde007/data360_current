@@ -1,6 +1,5 @@
 // Content for the customer-facing API docs. Placeholders only — never real keys, phones or balances.
-export const API_BASE = export const API_BASE = 'https://mqnoycruffqfmwcrjnfs.supabase.co/functions/v1/developer-api';
-
+export const API_BASE = 'https://mqnoycruffqfmwcrjnfs.supabase.co/functions/v1/developer-api';
 const curlGet = (p: string) => `curl "${API_BASE}${p}" \\\n  -H "Authorization: Bearer YOUR_API_KEY"`;
 const jsGet = (p: string) => `const res = await fetch("${API_BASE}${p}", {\n  headers: { Authorization: \`Bearer \${process.env.DATA360_API_KEY}\` },\n});\nconst data = await res.json();`;
 
