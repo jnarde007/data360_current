@@ -69,7 +69,7 @@ function computeNoticeHash(title: string, message: string, type: string): string
 
 function formatMessageLines(raw: string): string {
   return raw
-    .replace(/\s*•\s*/g, "\n• ")
+    .replace(/\s*[â€¢\u2022]\s*/g, "\nâ€¢ ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -80,6 +80,22 @@ function formatHeading(raw: string): string {
     .replace(/^announcement\s*:\s*/i, "")
     .trim();
   return cleaned || "Service Update";
+}
+
+function getStorageTarget(versionHash: string, type: string) {
+  // Urgent / Maintenance alerts show on each fresh session until resolved
+  if (type === "urgent") {
+    return {
+      key: `data360_notice_urgent_${versionHash}`,
+      storage: sessionStorage,
+    };
+  }
+  // Active, Announcement, and Advisory show once per calendar day
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    key: `data360_notice_daily_${versionHash}_${today}`,
+    storage: localStorage,
+  };
 }
 
 export const SiteAnnouncementBanner: React.FC = () => {
@@ -110,8 +126,8 @@ export const SiteAnnouncementBanner: React.FC = () => {
       setIsOpen(false);
       return;
     }
-    const storageKey = `data360_notice_dismissed_${activeNotice.versionHash}`;
-    const dismissed = sessionStorage.getItem(storageKey);
+    const { key, storage } = getStorageTarget(activeNotice.versionHash, activeNotice.type);
+    const dismissed = storage.getItem(key);
     setIsOpen(!dismissed);
   }, []);
 
@@ -163,7 +179,8 @@ export const SiteAnnouncementBanner: React.FC = () => {
 
   const handleDismiss = useCallback(() => {
     if (notice?.versionHash) {
-      sessionStorage.setItem(`data360_notice_dismissed_${notice.versionHash}`, "true");
+      const { key, storage } = getStorageTarget(notice.versionHash, notice.type);
+      storage.setItem(key, "true");
     }
     setIsOpen(false);
   }, [notice]);
