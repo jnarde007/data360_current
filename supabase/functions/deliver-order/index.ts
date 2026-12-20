@@ -39,7 +39,9 @@ function normalizeGhanaPhone(phone: string): string {
 
 function canonicalMtnProvider(provider: string | null | undefined): "PowerTop" | "iGet" | null {
   if (!provider) return null;
-  if (isPowerGhProvider(provider)) return "PowerTop";
+  if (isPowerGhProvider(provider) || provider === "PowerTop" || provider === "PowerGH" || provider === "Portal-02") {
+    return "PowerTop";
+  }
   if (provider === "iGet") return "iGet";
   return null;
 }
@@ -168,9 +170,15 @@ serve(async (req) => {
       } else if (preflightOrder.network === "MTN" && requestedAdminProvider) {
         const pinnedProvider = canonicalMtnProvider(preflightOrder.provider_name);
         const requestedProvider = canonicalMtnProvider(requestedAdminProvider);
-        if (requestedProvider && pinnedProvider && requestedProvider !== pinnedProvider) {
+        const hasConfirmedReference = Boolean(
+          preflightOrder.provider_reference ||
+          preflightOrder.provider_order_id ||
+          preflightOrder.provider_submission_uncertain
+        );
+        // Only block switching if the order has an active/confirmed provider reference
+        if (hasConfirmedReference && requestedProvider && pinnedProvider && requestedProvider !== pinnedProvider) {
           return new Response(
-            JSON.stringify({ error: "MTN provider pins are immutable; send this order through its pinned provider." }),
+            JSON.stringify({ error: "MTN order already has an active or confirmed provider reference; it cannot be switched." }),
             { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
           );
         }
@@ -267,24 +275,23 @@ serve(async (req) => {
       .eq("network", order.network)
       .single();
 
-    let mtnSettings: {
-      powertop_api_enabled: boolean;
-      powertop_service: string;
-      iget_api_enabled: boolean;
-      iget_bundle_type: string;
-    } | null = null;
-    if (order.network === "MTN") {
-      const { data, error } = await supabase
-        .from("mtn_provider_settings")
-        .select("powertop_api_enabled, powertop_service, iget_api_enabled, iget_bundle_type")
-        .eq("singleton", true)
-        .maybeSingle();
-      if (error) throw error;
-      mtnSettings = data;
-    }
+    // Fetch MTN provider settings
+    const { data: mtnSettingsRow } = await supabase
+      .from("mtn_provider_settings")
+      .select("*")
+      .eq("singleton", true)
+      .maybeSingle();
 
-    // Admin can choose a tier for a never-submitted Manual order through the active provider.
-    if (isAdminSend && order.network === "MTN" && order.provider_name === "Manual") {
+    const mtnSettings = mtnSettingsRow as {
+      powertop_api_enabled?: boolean;
+      portal02_api_enabled?: boolean;
+      powertop_service?: string;
+      iget_api_enabled?: boolean;
+      iget_bundle_type?: string;
+    } | null;
+
+    // Admin can choose or switch provider for an MTN order if no active reference exists
+    if (isAdminSend && order.network === "MTN") {
       const restoreManualOrderStatus = async () => {
         const { error: restoreError } = await supabase
           .from("orders")
@@ -294,31 +301,29 @@ serve(async (req) => {
         if (restoreError) console.error("Could not restore MTN order status:", restoreError);
       };
 
-      if (!canAdminRepinManualMtnOrder(order)) {
-        await restoreManualOrderStatus();
+      const requestedTarget = canonicalMtnProvider(requestedAdminProvider);
+      const activeFallback = (mtnSettings?.powertop_api_enabled || mtnSettings?.portal02_api_enabled)
+        ? "PowerTop"
+        : mtnSettings?.iget_api_enabled
+          ? "iGet"
+          : null;
+      const chosenProvider = requestedTarget || activeFallback;
 
-        return new Response(
-          JSON.stringify({ error: "This MTN order already has submission evidence or has already been re-pinned once." }),
-          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-
-      const chosenProvider = canonicalMtnProvider(requestedAdminProvider);
       if (!chosenProvider) {
         await restoreManualOrderStatus();
-
         return new Response(
-          JSON.stringify({ error: "Select PowerTop or iGet in the Send to API dialog for Manual MTN orders." }),
+          JSON.stringify({ error: "Select PowerTop or iGet in the Send to API dialog for MTN orders." }),
           { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
 
-            const savedPowerTopService = mtnSettings?.powertop_service || "";
+      const savedPowerTopService = mtnSettings?.powertop_service || "";
       const candidatePowerTopService = requestedPowerTopService || overrideBundleType || savedPowerTopService || "mtn1";
       const candidateIgetBundleType = overrideBundleType || mtnSettings?.iget_bundle_type || "mtnup2u";
+
       if (
-        (chosenProvider === "PowerTop" && !isPowerTopService(candidatePowerTopService))
-        || (chosenProvider === "iGet" && !MTN_IGET_BUNDLE_TYPES.some(bundleType => bundleType === candidateIgetBundleType))
+        (chosenProvider === "PowerTop" && !isPowerTopService(candidatePowerTopService)) ||
+        (chosenProvider === "iGet" && !MTN_IGET_BUNDLE_TYPES.some(b => b === candidateIgetBundleType))
       ) {
         await restoreManualOrderStatus();
         return new Response(
@@ -326,6 +331,7 @@ serve(async (req) => {
           { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
+
       const bundleType = chosenProvider === "PowerTop" ? candidatePowerTopService : candidateIgetBundleType;
 
       const { data: repinnedOrder, error: repinError } = await supabase
@@ -335,14 +341,15 @@ serve(async (req) => {
           provider_name: chosenProvider,
           provider_bundle_type: bundleType,
           provider_routing_version: 1,
+          provider_submission_started_at: null,
+          provider_submission_uncertain: false,
         })
         .eq("id", order_id)
-        .eq("provider_name", "Manual")
         .select("*")
         .maybeSingle();
 
       if (repinError || !repinnedOrder) {
-        console.error("MTN manual order re-pin failed:", repinError);
+        console.error("MTN order re-pin failed:", repinError);
         await restoreManualOrderStatus();
 
         return new Response(
@@ -353,18 +360,17 @@ serve(async (req) => {
 
       Object.assign(order, repinnedOrder);
       console.log(JSON.stringify({
-        event: "mtn_manual_repinned",
+        event: "mtn_admin_provider_routed",
         order_id,
         short_id: order.short_id,
         provider: chosenProvider,
         service_or_bundle: bundleType,
-        routing_version: order.provider_routing_version,
         admin_id: adminRecordId,
         admin_auth_user_id: adminUserId,
       }));
     }
 
-    // Non-MTN admin overrides retain their existing behavior; MTN routing is pinned.
+    // Non-MTN admin overrides retain their existing behavior
     if (isAdminSend && requestedAdminProvider && order.network !== "MTN") {
       let targetBundle = overrideBundleType;
       if (!targetBundle) {
@@ -389,10 +395,12 @@ serve(async (req) => {
 
     // Automated/customer order routing: global toggles govern automated checkout only.
     if (!isAdminSend) {
+      const isPowertopOn = Boolean(mtnSettings?.powertop_api_enabled || mtnSettings?.portal02_api_enabled);
+      const isIgetOn = Boolean(mtnSettings?.iget_api_enabled);
       const mtnUnassignedApiEnabled = order.network === "MTN"
         && !order.provider_name
         && !order.provider_routing_version
-        && !!(mtnSettings?.powertop_api_enabled || mtnSettings?.iget_api_enabled);
+        && (isPowertopOn || isIgetOn);
       const mtnPinnedApi = order.network === "MTN"
         && (
           (order.provider_name === "iGet" || isPowerGhProvider(order.provider_name))
@@ -440,9 +448,7 @@ serve(async (req) => {
 
     const extraParams = typeof config?.extra_params === "object" ? config.extra_params : {};
 
-    // For MTN: honor the order's pinned provider first (including a newly re-pinned Manual order),
-    // falling back to enabled global MTN settings only if unassigned, and otherwise Manual.
-    const activeMtnProvider = mtnSettings?.powertop_api_enabled
+    const activeMtnProvider = (mtnSettings?.powertop_api_enabled || mtnSettings?.portal02_api_enabled)
       ? "PowerTop"
       : mtnSettings?.iget_api_enabled
         ? "iGet"
@@ -636,7 +642,7 @@ serve(async (req) => {
 
     const providerData = await providerRes.json().catch(() => ({}));
 
-    if (providerRes.ok && (providerData.success || providerData.status === "processing" || providerData.reference || !providerData.error)) {
+    if (providerRes.ok && (providerData.success || providerData.status === "processing" || providerData.reference || (!providerData.error && providerData.status !== "failed"))) {
       let initialStatus = "processing";
       if (isPowerGhProvider(providerName)) {
         initialStatus = mapPowerGhStatus(extractPowerGhStatus(providerData));
@@ -681,6 +687,54 @@ serve(async (req) => {
       );
     } else {
       const failureReason = providerData?.message || providerData?.error || "Provider rejected the order";
+      const failureType = (providerData?.type || "").toString().toUpperCase();
+
+      // Check if failure was due to insufficient provider balance / wallet
+      const isInsufficientFunds = /insufficient.*(balance|funds|wallet)|low.*balance|wallet.*balance.*low|not enough.*(balance|funds)/i.test(
+        `${failureReason} ${failureType} ${JSON.stringify(providerData)}`
+      );
+
+      if (isInsufficientFunds) {
+        // DO NOT FAIL PERMANENTLY OR AUTO-REFUND.
+        // Route to Manual queue so admin can re-route to another provider or retry when topped up.
+        const providerDisplayName = isPowerGhProvider(providerName) ? "PowerTop" : providerName;
+        await supabase
+          .from("orders")
+          .update({
+            delivery_mode: "manual",
+            status: "pending",
+            provider_submission_started_at: null,
+            provider_submission_uncertain: false,
+            provider_response: {
+              error: "INSUFFICIENT_PROVIDER_BALANCE",
+              provider: providerDisplayName,
+              detail: failureReason,
+              timestamp: new Date().toISOString(),
+            },
+          })
+          .eq("id", order_id);
+
+        console.log(JSON.stringify({
+          event: "deliver_order_insufficient_funds_routed_manual",
+          order_id,
+          short_id: order.short_id,
+          network: order.network,
+          provider: providerDisplayName,
+          reason: failureReason,
+          timestamp: new Date().toISOString(),
+        }));
+
+        return new Response(
+          JSON.stringify({
+            success: false,
+            routed_to_manual: true,
+            error: `${providerDisplayName} has insufficient balance. Order moved to Manual for Admin review.`,
+          }),
+          { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      // Other failure (invalid phone, blocked number): mark as failed
       await supabase.from("orders").update({
         status: "failed",
         delivery_mode: "api",
