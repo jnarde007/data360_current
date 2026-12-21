@@ -15,48 +15,46 @@ export default function ResetPasswordPage() {
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [isRecoveryMode, setIsRecoveryMode] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showNewPw, setShowNewPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const { toast } = useToast();
   const navigate = useNavigate();
 
   useEffect(() => {
-    // 1. Check URL query parameters (?code=... or ?type=recovery or ?error=...)
+    // 1. Check URL hash & search parameters
+    const hash = window.location.hash.substring(1);
+    const hashParams = new URLSearchParams(hash);
     const searchParams = new URLSearchParams(window.location.search);
-    const searchType = searchParams.get('type');
-    const searchCode = searchParams.get('code');
-    const searchError = searchParams.get('error_description') || searchParams.get('error');
 
-    // 2. Check URL hash parameters (#access_token=... or #type=recovery or #error=...)
-    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    const hashType = hashParams.get('type');
-    const hashError = hashParams.get('error_description') || hashParams.get('error');
+    const type = hashParams.get('type') || searchParams.get('type');
+    const errorCode = hashParams.get('error_code') || searchParams.get('error_code');
+    const errorDesc = hashParams.get('error_description') || searchParams.get('error_description');
 
-    // Handle expired / invalid reset links
-    const errorDesc = searchError || hashError;
-    if (errorDesc) {
+    if (errorCode || errorDesc) {
       setErrorMessage(
-        decodeURIComponent(errorDesc.replace(/\+/g, ' ')) ||
-          'This password reset link is invalid or has expired. Please request a new one below.'
+        errorDesc?.replace(/\+/g, ' ') ||
+        'This password reset link is invalid or has expired. Please request a new one below.'
       );
       setIsRecoveryMode(false);
       return;
     }
 
-    // Handle direct recovery indicator in URL
-    if (searchType === 'recovery' || hashType === 'recovery' || searchCode) {
+    if (type === 'recovery' || searchParams.has('code')) {
       setIsRecoveryMode(true);
-      setErrorMessage(null);
     }
 
-    // 3. Listen for the official Supabase PASSWORD_RECOVERY event (handles PKCE & token exchange)
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event) => {
+    // 2. Listen to Supabase auth events for password recovery
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event) => {
       if (event === 'PASSWORD_RECOVERY') {
         setIsRecoveryMode(true);
-        setErrorMessage(null);
+      }
+    });
+
+    // 3. Check if user already has an active session from the recovery link
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session && (type === 'recovery' || window.location.hash.includes('type=recovery'))) {
+        setIsRecoveryMode(true);
       }
     });
 
@@ -67,7 +65,7 @@ export default function ResetPasswordPage() {
 
   const handleRequestReset = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) {
+    if (!email) {
       toast({
         title: 'Email address required',
         description: 'Please enter your email to receive a password reset link.',
@@ -94,7 +92,7 @@ export default function ResetPasswordPage() {
     } catch (error: any) {
       toast({
         title: 'Unable to send reset link',
-        description: error.message || 'Please check your email and try again.',
+        description: error.message,
         variant: 'destructive',
       });
     } finally {
@@ -129,19 +127,18 @@ export default function ResetPasswordPage() {
 
       if (error) throw error;
 
-      // Cleanly end recovery session so customer can log in fresh with new password
       await supabase.auth.signOut();
 
       toast({
         title: 'Password updated successfully',
-        description: 'Your password has been changed. Please log in with your new password.',
+        description: 'You can now log in with your new password.',
         variant: 'success',
       });
       navigate('/login');
     } catch (error: any) {
       toast({
         title: 'Password update failed',
-        description: error.message || 'Unable to update password. Please try requesting a new reset link.',
+        description: error.message,
         variant: 'destructive',
       });
     } finally {
@@ -162,7 +159,6 @@ export default function ResetPasswordPage() {
             <img src={logo} alt="DATA360" className="w-10 h-10 rounded-xl object-cover shadow-lg" />
             <span className="font-display font-semibold text-xl text-foreground tracking-tight">DATA360</span>
           </div>
-
           <h1 className="font-display font-bold text-xl text-foreground mb-0.5 tracking-tight text-center">
             {isRecoveryMode ? 'Set New Password' : 'Reset Password'}
           </h1>
@@ -170,9 +166,8 @@ export default function ResetPasswordPage() {
             {isRecoveryMode ? 'Enter your new password below' : "We'll send you a password reset link"}
           </p>
 
-          {/* Expired / Invalid link warning banner */}
           {errorMessage && (
-            <div className="mb-4 p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive flex items-start gap-2.5 text-xs">
+            <div className="mb-4 p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{errorMessage}</span>
             </div>
@@ -187,22 +182,20 @@ export default function ResetPasswordPage() {
                     type={showNewPw ? 'text' : 'password'}
                     placeholder="••••••••"
                     value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
+                    onChange={e => setNewPassword(e.target.value)}
                     minLength={6}
                     autoComplete="new-password"
                     className="auth-input pr-12"
-                    required
                   />
                   <button
                     type="button"
                     onClick={() => setShowNewPw(!showNewPw)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
                   >
                     {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
-
               <div>
                 <label className="auth-label">Confirm Password</label>
                 <div className="relative mt-1">
@@ -210,23 +203,20 @@ export default function ResetPasswordPage() {
                     type={showConfirmPw ? 'text' : 'password'}
                     placeholder="••••••••"
                     value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    minLength={6}
+                    onChange={e => setConfirmPassword(e.target.value)}
                     autoComplete="new-password"
                     className="auth-input pr-12"
-                    required
                   />
                   <button
                     type="button"
                     onClick={() => setShowConfirmPw(!showConfirmPw)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
                   >
                     {showConfirmPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
-
-              <Button type="submit" className="auth-btn w-full" disabled={loading}>
+              <Button type="submit" className="auth-btn" disabled={loading}>
                 {loading ? 'Updating...' : 'Update Password'}
               </Button>
             </form>
@@ -251,12 +241,11 @@ export default function ResetPasswordPage() {
                   type="email"
                   placeholder="you@example.com"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={e => setEmail(e.target.value)}
                   className="auth-input mt-1"
-                  required
                 />
               </div>
-              <Button type="submit" className="auth-btn w-full" disabled={loading}>
+              <Button type="submit" className="auth-btn" disabled={loading}>
                 {loading ? 'Sending...' : 'Send Reset Link'}
               </Button>
             </form>
