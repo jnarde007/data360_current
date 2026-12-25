@@ -45,7 +45,6 @@ Deno.serve(async (req) => {
 
     if (existingTx && existingTx.length > 0) {
       console.log(`[verify-paystack] Already processed ref=${reference}, returning success`);
-      // Fetch current balance for UI
       const { data: cust } = await supabase.from("customers").select("wallet_balance").eq("id", customer_id).single();
       return new Response(
         JSON.stringify({ success: true, already_processed: true, new_balance: cust?.wallet_balance }),
@@ -70,7 +69,7 @@ Deno.serve(async (req) => {
 
     // Verify transaction with Paystack
     const verifyRes = await fetch(
-      `https://api.paystack.co/transaction/verify/${reference}`,
+      `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
       { headers: { Authorization: `Bearer ${paystackSecretKey}` } }
     );
     const verifyData = await verifyRes.json();
@@ -82,20 +81,50 @@ Deno.serve(async (req) => {
       );
     }
 
+    // Reject non-GHS transactions
+    const paidCurrency = String(verifyData.data.currency || "GHS").toUpperCase();
+    if (paidCurrency !== "GHS") {
+      console.error(`[verify-paystack] Invalid currency ${paidCurrency} ref=${reference}`);
+      return new Response(
+        JSON.stringify({ error: `Invalid payment currency: ${paidCurrency}` }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const metadata = verifyData.data.metadata || {};
+
+    // Prevent another customer from claiming someone else's Paystack reference
+    if (metadata.customer_id && String(metadata.customer_id) !== String(customer_id)) {
+      console.error(`[verify-paystack] Customer mismatch meta=${metadata.customer_id} caller=${customer_id} ref=${reference}`);
+      return new Response(
+        JSON.stringify({ error: "Payment does not belong to this customer" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Never allow credited amount to exceed what Paystack actually charged
+    const actualPaidGHS = Number(verifyData.data.amount) / 100;
+    if (!Number.isFinite(actualPaidGHS) || actualPaidGHS <= 0) {
+      return new Response(
+        JSON.stringify({ error: "Invalid paid amount" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     let creditAmount: number | null = null;
     if (metadata.credit_amount != null && !isNaN(Number(metadata.credit_amount))) {
       creditAmount = Number(metadata.credit_amount);
     }
     if (creditAmount == null && Array.isArray(metadata.custom_fields)) {
-      const cf = metadata.custom_fields.find((f: any) => f.variable_name === 'credit_amount');
+      const cf = metadata.custom_fields.find((f: any) => f.variable_name === "credit_amount");
       if (cf?.value != null && !isNaN(Number(cf.value))) {
         creditAmount = Number(cf.value);
       }
     }
-    if (creditAmount == null) {
-      creditAmount = verifyData.data.amount / 100;
+    if (creditAmount == null || creditAmount <= 0 || creditAmount > actualPaidGHS + 0.01) {
+      creditAmount = actualPaidGHS;
     }
+    creditAmount = Math.round(creditAmount * 100) / 100;
 
     // Look up topup short_id for description
     const { data: topupRow } = await supabase
@@ -144,8 +173,6 @@ Deno.serve(async (req) => {
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
-
-    // Topup row is now created atomically inside credit_wallet_paystack
 
     console.log(`[verify-paystack] Credited GHS ${creditAmount} to customer ${customer_id}, ref=${reference}`);
 

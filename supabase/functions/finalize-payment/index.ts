@@ -525,6 +525,57 @@ async function finalizeDataDirect(
     });
   }
 
+  // Server-side catalog price check (never trust browser-inserted payment_attempts prices)
+  const { data: catalogRows } = await supabase
+    .from("price_items")
+    .select("size, price")
+    .eq("network", network)
+    .eq("product", "Data");
+
+  const catalogMap = new Map<string, number>();
+  for (const row of catalogRows || []) {
+    if (row.size && row.price != null) catalogMap.set(row.size, Number(row.price));
+  }
+
+  let serverBaseTotal = 0;
+  for (const item of items) {
+    const serverPrice = catalogMap.get(item.bundleLabel);
+    if (serverPrice == null) {
+      await supabase.from("payment_attempts").update({
+        status: "needs_review",
+        error_message: `Unknown package ${network} ${item.bundleLabel} — price verification failed`,
+        paystack_transaction_id: paystackTransactionId,
+        paystack_response: txData,
+        event_log: [...existingLog, { type: "validation_failed", reason: "unknown_package", source, timestamp: new Date().toISOString() }],
+        ...timestampUpdates,
+        updated_at: new Date().toISOString(),
+      }).eq("id", attempt.id);
+      await createAdminAlert(supabase, "Unknown Package", `Payment ref ${reference}: unknown package ${network} ${item.bundleLabel}`, reference);
+      return respond(400, { success: false, error: "Package not found", status: "needs_review", message: "Order package could not be verified. Please contact support." });
+    }
+    item.price = serverPrice; // Force server price for order creation
+    serverBaseTotal += serverPrice;
+  }
+
+  const paidGHS = Number(txData.amount) / 100;
+  const priceTolerance = Math.max(serverBaseTotal * 0.01, 0.50);
+  if (paidGHS + priceTolerance < serverBaseTotal) {
+    console.error(`[finalize-payment] Catalog underpayment ref=${reference} paid=${paidGHS} catalog=${serverBaseTotal}`);
+    await supabase.from("payment_attempts").update({
+      status: "needs_review",
+      error_message: `Underpayment detected: paid GHS ${paidGHS}, catalog total GHS ${serverBaseTotal}`,
+      paystack_transaction_id: paystackTransactionId,
+      paystack_response: txData,
+      event_log: [...existingLog, { type: "validation_failed", reason: "catalog_price_mismatch", source, paid: paidGHS, expected: serverBaseTotal, timestamp: new Date().toISOString() }],
+      ...timestampUpdates,
+      updated_at: new Date().toISOString(),
+    }).eq("id", attempt.id);
+    await createAdminAlert(supabase, "Price Tampering / Underpayment", `Payment ref ${reference}: paid GHS ${paidGHS}, real catalog total GHS ${serverBaseTotal}`, reference);
+    return respond(400, { success: false, error: "Amount does not match catalog price", status: "needs_review", message: "Paid amount does not match the current package price. Please contact support." });
+  }
+
+
+
   const createdOrders: any[] = [];
   const itemResults: any[] = [];
   const isGuest = attempt.buyer_type === "guest";
@@ -735,6 +786,35 @@ async function finalizeCheckerDirect(
 ): Promise<Response> {
   const { product_id, quantity, sms_phone } = attempt.metadata || {};
   const reference = attempt.paystack_reference;
+
+    // Server-side checker price check (never trust browser-inserted payment_attempts amount)
+  const qty = Math.max(1, parseInt(quantity) || 1);
+  const { data: prodRow } = await supabase
+    .from("checker_products")
+    .select("price, status")
+    .eq("id", product_id)
+    .maybeSingle();
+
+  const paidGHS = Number(txData.amount) / 100;
+  const expectedBase = prodRow ? Number(prodRow.price) * qty : 0;
+  const checkerTolerance = Math.max(expectedBase * 0.01, 0.50);
+
+  if (!prodRow || paidGHS + checkerTolerance < expectedBase) {
+    console.error(`[finalize-payment] Checker underpayment ref=${reference} paid=${paidGHS} expected=${expectedBase}`);
+    await supabase.from("payment_attempts").update({
+      status: "needs_review",
+      error_message: `Checker underpayment: paid GHS ${paidGHS}, expected GHS ${expectedBase}`,
+      paystack_transaction_id: paystackTransactionId,
+      paystack_response: txData,
+      event_log: [...existingLog, { type: "validation_failed", reason: "checker_price_mismatch", source, paid: paidGHS, expected: expectedBase, timestamp: new Date().toISOString() }],
+      ...timestampUpdates,
+      updated_at: new Date().toISOString(),
+    }).eq("id", attempt.id);
+    await createAdminAlert(supabase, "Checker Underpayment", `Payment ref ${reference}: paid GHS ${paidGHS}, expected GHS ${expectedBase}`, reference);
+    return respond(400, { success: false, error: "Amount does not match checker price", status: "needs_review", message: "Paid amount does not match the current checker price. Please contact support." });
+  }
+
+
 
   const { data: purchaseResult, error: purchaseErr } = await supabase.rpc("purchase_checker_paystack", {
     p_customer_id: attempt.customer_id,
