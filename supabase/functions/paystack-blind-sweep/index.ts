@@ -173,9 +173,15 @@ Deno.serve(async (req) => {
 
       const metadata = tx.metadata || {};
       const txType: string = metadata.type || "";
-      const amountGHS = tx.amount / 100;
+      const amountGHS = Math.round(Number(tx.amount)) / 100;
 
       try {
+        // Non-GHS: never auto-credit, flag for manual review
+        if ((tx.currency || "").toUpperCase() !== "GHS") {
+          if (!dryRun) await flagOrphan(supabase, tx, metadata, amountGHS, "non_ghs_currency");
+          stats.flagged_needs_review++;
+          continue;
+        }
         // ─── AFA: NEVER auto-credit; only flag if truly orphaned ───
         if (txType === "afa" || (typeof tx.reference === "string" && tx.reference.startsWith("AFA-"))) {
           if (dryRun) {
@@ -304,7 +310,13 @@ async function recoverWalletTopup(
     const cf = metadata.custom_fields.find((f: any) => f?.variable_name === "credit_amount");
     if (cf?.value != null && !isNaN(Number(cf.value))) creditAmount = Number(cf.value);
   }
-  if (creditAmount == null) creditAmount = amountGHS;
+  const paidGHS = Math.round(Number(tx.amount)) / 100;
+  if (creditAmount == null || !Number.isFinite(creditAmount) || creditAmount <= 0) creditAmount = paidGHS;
+  if (creditAmount > paidGHS) {
+    console.warn(`[blind-sweep] Capping credit_amount (${creditAmount} -> ${paidGHS}) ref=${tx.reference}`);
+    creditAmount = paidGHS;
+  }
+  creditAmount = Math.round(creditAmount * 100) / 100;
 
   const pskRef = `PSK-${tx.reference}`;
   const description = `Wallet top-up via Paystack (recovered by blind sweep)`;
